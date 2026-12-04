@@ -1,0 +1,19 @@
+{
+  "name": "luna-raly-launcher",
+  "version": "0.1.0",
+  "description": "Luna Raly Launcher - portable Minecraft launcher",
+  "main": "main.js",
+  "author": "LRL",
+  "license": "GPL-3.0",
+  "scripts": {
+    "start": "electron .",
+    "soft": "electron . --disable-gpu",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1"
+  }
+}

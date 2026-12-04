@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Luna Raly Launcher · UI 设计稿</title>
+<link rel="icon" href="assets/luna-raly.ico" sizes="any" />
+<link rel="apple-touch-icon" href="assets/appicon-256.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-account" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.5"/><path d="M5.2 19.8c.5-3.5 3.4-5.5 6.8-5.5s6.3 2 6.8 5.5"/></symbol>
+<symbol id="i-versions" viewBox="0 0 24 24"><path d="M12 3.2 20.4 7.4 12 11.6 3.6 7.4 12 3.2Z"/><path d="m3.6 11.8 8.4 4.2 8.4-4.2" opacity=".45"/><path d="m3.6 16.2 8.4 4.2 8.4-4.2" opacity=".45"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.6v10.8"/><path d="m7.8 10.4 4.2 4.2 4.2-4.2"/><path d="M4.2 17.4v1.2c0 1.1.9 2 2 2h11.6c1.1 0 2-.9 2-2v-1.2" opacity=".5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3.6 8h8.2M16.4 8h4M3.6 16h4M12 16h8.4"/><circle cx="14.2" cy="8" r="2.2"/><circle cx="9.8" cy="16" r="2.2"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.6" opacity=".45"/><path d="m7.6 9.6 2.7 2.6-2.7 2.6"/><path d="M12.8 14.8h3.6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m15.6 15.6 4.2 4.2"/></symbol>
+<symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.2 20.2 7.5v9L12 20.8 3.8 16.5v-9L12 3.2Z" fill="currentColor" fill-opacity=".1"/><path d="m3.8 7.5 8.2 4.3 8.2-4.3M12 11.8v9"/></symbol>
+<symbol id="i-drive" viewBox="0 0 24 24"><rect x="3.6" y="4.8" width="16.8" height="14.4" rx="2.6"/><path d="M8.6 4.8v14.4" opacity=".5"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8.2 7.6-4.6 4.4 4.6 4.4"/><path d="m15.8 7.6 4.6 4.4-4.6 4.4"/></symbol>
+<symbol id="i-ram" viewBox="0 0 24 24"><rect x="3.4" y="7.4" width="17.2" height="9.2" rx="1.8"/><path d="M8.6 7.4v9.2M15.4 7.4v9.2" opacity=".45"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.6 8.2c0-1.2 1-2.2 2.2-2.2h3.3l1.9 2.2h7.2c1.2 0 2.2 1 2.2 2.2v6.6c0 1.2-1 2.2-2.2 2.2H5.8c-1.2 0-2.2-1-2.2-2.2V8.2Z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8.6 5.5c0-.9 1-1.5 1.8-1l8.8 6c.7.5.7 1.5 0 2l-8.8 6c-.8.5-1.8-.1-1.8-1V5.5Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-play-o" viewBox="0 0 24 24"><path d="M9 5.8c0-.9 1-1.5 1.8-1l8 5.6c.7.5.7 1.5 0 2l-8 5.6c-.8.5-1.8-.1-1.8-1V5.8Z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.6" y="6.6" width="10.8" height="10.8" rx="2.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6.2" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.4 3.4 19.2h17.2L12 4.4Z"/><path d="M12 9.8v3.8M12 16.4h.01"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" opacity=".55"/><path d="M12 11.2v5.4M12 7.6h.01"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12.4 4.2 4.2L18.2 8"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.2 2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.2v13.6M5.2 12h13.6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M5.4 5.4 18.6 18.6M18.6 5.4 5.4 18.6"/></symbol>
+<symbol id="i-min" viewBox="0 0 24 24"><path d="M4.6 12h14.8"/></symbol>
+<symbol id="i-max" viewBox="0 0 24 24"><rect x="5.2" y="5.2" width="13.6" height="13.6" rx="2.2"/></symbol>
+<symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8Z" fill="currentColor" fill-opacity=".2" stroke="none"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/><path d="M12 3.6c2.2 2.4 3.3 5.4 3.3 8.4S14.2 18 12 20.4c-2.2-2.4-3.3-5.4-3.3-8.4S9.8 6 12 3.6Z" opacity=".55"/></symbol>
+</defs></svg>
+
+<div class="wallpaper" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+  <span class="grid-tex"></span>
+</div>
+
+<div class="stage">
+<div class="app" id="app">
+
+  <!-- ================= titlebar ================= -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <span class="logo-sm"><img src="assets/appicon-64.png" alt="Luna Raly Launcher" /></span>
+      <span class="brand">Luna Raly Launcher</span>
+      <span class="brand-tag">LRL</span>
+    </div>
+    <div class="tb-path" id="crumb">版本列表 / 1.20.1 · Forge</div>
+    <div class="tb-right">
+      <button class="win-btn" title="最小化">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#i-min"/></svg>
+      </button>
+      <button class="win-btn" title="最大化">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#i-max"/></svg>
+      </button>
+      <button class="win-btn close" title="关闭">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-body">
+
+    <!-- ================= sidebar ================= -->
+    <aside class="sidebar">
+      <button class="side-account" id="sideAccount" title="切换账号 / 添加账号">
+        <span class="ava">LR</span>
+        <span class="stxt">
+          <span class="n">luna_raly</span>
+          <span class="t"><i class="dot"></i>Microsoft · 正版</span>
+        </span>
+        <span class="chev"></span>
+      </button>
+
+      <div class="side-label">账户</div>
+      <nav class="nav" id="sideNav">
+        <button class="nav-item" data-view="accounts">
+          <svg class="ico" aria-hidden="true"><use href="#i-account"/></svg>
+          账号
+        </button>
+      </nav>
+
+      <div class="side-label">游戏</div>
+      <nav class="nav" style="display:contents">
+        <button class="nav-item is-active" data-view="versions">
+          <svg class="ico" aria-hidden="true"><use href="#i-versions"/></svg>
+          版本列表
+        </button>
+        <button class="nav-item" data-view="download">
+          <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+          下载
+        </button>
+      </nav>
+
+      <div class="side-label">系统</div>
+      <nav class="nav" style="display:contents">
+        <button class="nav-item" data-view="settings">
+          <svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>
+          设置
+        </button>
+        <button class="nav-item" data-view="logs">
+          <svg class="ico" aria-hidden="true"><use href="#i-terminal"/></svg>
+          日志
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="mini-note">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-cube"/></svg>
+          <span>内置运行时 <b>JRE 21</b></span>
+        </div>
+        <div class="mini-note">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-drive"/></svg>
+          <span>便携目录 <b>.\game</b></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ================= content ================= -->
+    <div class="content">
+
+      <!-- ---------- versions ---------- -->
+      <section class="view is-active" id="view-versions">
+        <div class="split">
+          <!-- list -->
+          <div class="col-list">
+            <div class="search" id="instSearch">
+              <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="text" placeholder="搜索实例 / 版本号" aria-label="搜索实例" />
+            </div>
+            <div class="chips" id="instChips">
+              <button class="chip on" data-kind="all">全部</button>
+              <button class="chip" data-kind="release">正式版</button>
+              <button class="chip" data-kind="snapshot">快照</button>
+              <button class="chip" data-kind="modded">模组</button>
+            </div>
+            <div class="inst-list" id="instList"></div>
+            <button class="new-inst" id="newInst"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg>新建实例</button>
+          </div>
+
+          <!-- detail -->
+          <div class="col-detail" id="detailCol">
+            <div class="glass hero" id="heroCard">
+              <div class="hero-l">
+                <div class="hero-ico">
+                  <svg class="ico ico-xl" aria-hidden="true"><use href="#i-cube"/></svg>
+                </div>
+                <div style="min-width:0">
+                  <div class="hero-t">
+                    <h2 id="heroVer">1.20.1</h2>
+                    <span class="pill cy" id="heroLoader">FORGE</span>
+                    <span class="pill live" id="heroRun" style="display:none">运行中</span>
+                  </div>
+                  <p class="hero-sub" id="heroSub">星屿整合 · Forge 47.2.0 · 上次游玩 <b>昨天 21:40</b></p>
+                  <div class="hero-meta">
+                    <span class="mchip"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-code"/></svg><span id="mJava">JRE 21.0.4 · 内置</span></span>
+                    <span class="mchip"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-ram"/></svg><span id="mMem">内存 4096 MB</span></span>
+                    <span class="mchip"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-folder"/></svg><span>.\game</span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="hero-r">
+                <button class="btn-launch" id="launchBtn">
+                  <span class="lbl">
+                    <svg class="ico ico-lg ic-play" aria-hidden="true"><use href="#i-play"/></svg>
+                    <svg class="ico ico-lg ic-stop" aria-hidden="true"><use href="#i-stop"/></svg>
+                    <span id="launchLbl">启动游戏</span>
+                  </span>
+                  <span class="sub" id="launchSub">JAVA 21 · 4096 MB</span>
+                </button>
+                <button class="icon-btn" id="moreBtn" title="实例操作：编辑 / 复制 / 打开目录 / 删除" aria-label="更多操作">
+                  <svg class="ico ico-md" aria-hidden="true"><use href="#i-dots"/></svg>
+                </button>
+              </div>
+
+              <div class="launch-steps">
+                <div class="pbar"><i id="pFill"></i></div>
+                <div class="pmeta">
+                  <span class="stp" id="pSteps"></span>
+                  <span id="pPct">0%</span>
+                </div>
+              </div>
+
+              <div class="fail-strip" id="failStrip" style="display:none">
+                <svg class="ico ico-sm" aria-hidden="true"><use href="#i-warn"/></svg>
+                <span id="failTxt">上次启动失败 · 退出码 1</span>
+                <button class="link" id="failLink">查看日志 ›</button>
+              </div>
+            </div>
+
+            <div class="glass panel" id="detailPanel">
+              <section class="psec" id="cfgSec">
+                <div class="cfg-head">
+                  <h3>
+                    <svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>
+                    启动配置
+                  </h3>
+                  <span class="hint">仅对当前实例生效</span>
+                </div>
+                <div class="grid2">
+                  <div class="field">
+                    <label>内存分配 <span class="val" id="memVal">4096 MB</span></label>
+                    <div class="range-wrap"><input type="range" id="memRange" min="1024" max="12288" step="512" value="4096" style="--p:36%" aria-label="内存分配" /></div>
+                  </div>
+                  <div class="field">
+                    <label>Java 运行时</label>
+                    <div class="select-wrap">
+                      <select id="javaSel" aria-label="Java 运行时">
+                        <option>内置 JRE 21.0.4（推荐）</option>
+                        <option>内置 JRE 8u412（旧版兼容）</option>
+                        <option>系统 Java 17.0.9</option>
+                        <option>自定义路径…</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>游戏目录 <span class="pill" style="padding:2px 4px;font-size:9px">便携</span></label>
+                    <div class="ctl mono">
+                      <input type="text" id="gameDirInput" value=".\game" readonly aria-label="游戏目录" />
+                      <button class="mini" id="openGameDirBtn" title="在资源管理器中打开">
+                        <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>窗口尺寸</label>
+                    <div class="select-wrap">
+                      <select id="winSel" aria-label="窗口尺寸">
+                        <option value="1280×720">1280 × 720</option>
+                        <option value="1600×900">1600 × 900</option>
+                        <option value="1920×1080">1920 × 1080</option>
+                        <option value="full">无边框全屏</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>JVM 参数</label>
+                    <div class="ctl mono"><input type="text" value="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" aria-label="JVM 参数" /></div>
+                  </div>
+                  <div class="field">
+                    <label>游戏参数 <span style="color:var(--txt3)">可选</span></label>
+                    <div class="ctl mono"><input type="text" placeholder="留空使用默认值" aria-label="游戏参数" /></div>
+                  </div>
+                </div>
+                <div class="cfg-foot">
+                  <div class="sws">
+                    <span class="sw"><i class="toggle on" role="switch" aria-checked="true"></i>版本隔离</span>
+                    <span class="sw"><i class="toggle" role="switch" aria-checked="false"></i>启动后最小化</span>
+                    <span class="sw"><i class="toggle on" role="switch" aria-checked="true"></i>失败时保留控制台</span>
+                  </div>
+                  <button class="btn ghost">编辑实例</button>
+                </div>
+              </section>
+
+              <section class="psec pstats">
+                <div class="pstat"><span class="k">已装模组</span><b class="v" id="stMods">42</b></div>
+                <div class="pstat"><span class="k">资源包</span><b class="v" id="stPacks">6</b></div>
+                <div class="pstat"><span class="k">存档</span><b class="v" id="stWorlds">3</b></div>
+                <button class="link" id="openInstDir">实例文件夹 ›</button>
+              </section>
+
+              <section class="psec" id="recentSec">
+                <div class="rc-head">
+                  <h3>最近运行</h3>
+                  <button class="link">全部记录 ›</button>
+                </div>
+                <div class="rc-row">
+                  <span class="rt">今天 21:40</span>
+                  <span class="rn">1.20.1 · 星屿整合</span>
+                  <span class="rd">2h 14m</span>
+                  <span class="rs ok">正常退出</span>
+                </div>
+                <div class="rc-row">
+                  <span class="rt">昨天 19:02</span>
+                  <span class="rn">1.20.1 · 星屿整合</span>
+                  <span class="rd">48m</span>
+                  <span class="rs bad">崩溃 1 · 已存档</span>
+                </div>
+                <div class="rc-row">
+                  <span class="rt">11-29 20:05</span>
+                  <span class="rn">1.8.9 · PvP 练习</span>
+                  <span class="rd">32m</span>
+                  <span class="rs ok">正常退出</span>
+                </div>
+                <div class="rc-row">
+                  <span class="rt">12-03 22:15</span>
+                  <span class="rn">1.19.2 · 原版生存</span>
+                  <span class="rd">1h 07m</span>
+                  <span class="rs ok">正常退出</span>
+                </div>
+                <div class="rc-foot">仅保留最近 50 条记录；崩溃与异常退出会自动归档到 <span class="mono">.\LRL\logs</span>，可在「日志」页导出。</div>
+              </section>
+            </div>
+
+            <div class="empty-state" id="emptyState">
+              <div class="es-ico">
+                <svg class="ico ico-lg" aria-hidden="true"><use href="#i-versions"/></svg>
+              </div>
+              <h3 id="esTitle">没有匹配的实例</h3>
+              <p id="esDesc">当前筛选条件下没有可用的游戏版本。清除筛选，或前往下载页安装一个新版本。</p>
+              <div class="acts">
+                <button class="btn ghost" id="esClear">清除筛选</button>
+                <button class="btn accent" id="esDownload">前往下载</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- accounts ---------- -->
+            <section class="view" id="view-accounts">
+        <div class="view-head">
+          <div>
+            <h1>账号</h1>
+            <p>离线账号仅用于单人游戏与局域网联机；正版登录需要 Microsoft 授权，尚未开放</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn accent" id="addAccount">
+              <svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg>添加账号
+            </button>
+          </div>
+        </div>
+        <div id="accView" style="display:flex;flex-direction:column;gap:11px;min-height:0;flex:1;overflow:auto"></div>
+      </section>
+
+      <section class="view" id="view-download">
+        <div class="view-head">
+          <div>
+            <h1>下载</h1>
+            <p>从 Mojang 官方清单安装游戏版本，自动补齐依赖库与资源文件</p>
+          </div>
+          <div class="head-actions">
+            <div class="select-wrap" style="width:150px;height:31px" id="mirrorWrap">
+              <select id="mirrorSel" aria-label="下载源">
+                <option value="bmclapi">下载源：BMCLAPI 镜像</option>
+                <option value="mojang">下载源：Mojang 官方</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="dlView" style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1"></div>
+      </section>
+
+      <section class="view" id="view-settings">
+        <div class="view-head">
+          <div>
+            <h1>设置</h1>
+            <p>全局偏好，实例级配置在「版本列表 → 启动配置」中单独覆盖</p>
+          </div>
+        </div>
+        <div id="setView" style="display:flex;flex-direction:column;gap:11px;min-height:0;flex:1;overflow:auto"></div>
+      </section>
+
+      <section class="view" id="view-logs">
+        <div class="view-head">
+          <div>
+            <h1>日志</h1>
+            <p>启动流程与游戏输出，退出后自动归档到 .lrl/logs</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn ghost" id="exportLog">导出</button>
+            <button class="btn ghost" id="clearLog">清空</button>
+          </div>
+        </div>
+        <div class="logbar">
+          <div class="chips" id="logChips" style="margin:0">
+            <button class="chip on" data-lv="all">全部</button>
+            <button class="chip" data-lv="info">INFO</button>
+            <button class="chip" data-lv="warn">WARN</button>
+            <button class="chip" data-lv="erro">ERROR</button>
+          </div>
+          <div class="search" style="width:210px;height:28px;margin-left:auto">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="text" id="logFilter" placeholder="过滤关键字" aria-label="过滤日志" />
+          </div>
+          <span class="sw" style="margin-left:4px"><i class="toggle on" id="autoScroll" role="switch" aria-checked="true"></i>自动滚动</span>
+        </div>
+        <div class="glass flat logbox" id="logBody"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ================= statusbar ================= -->
+  <footer class="statusbar">
+    <div class="sb-l">
+      <button class="sb-launch" id="sbLaunch" title="启动 / 结束当前选中实例">
+        <svg class="ico ico-xs ic-play" aria-hidden="true"><use href="#i-play"/></svg>
+        <svg class="ico ico-xs ic-stop" aria-hidden="true"><use href="#i-stop"/></svg>
+        <span id="sbLaunchTxt">启动 1.20.1</span>
+      </button>
+      <span class="sb-state" id="sbState"><i class="dot"></i><span id="sbStateTxt">就绪 · 未检测到游戏进程</span></span>
+      <span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-code"/></svg><span id="sbJava">JRE 21.0.4 · 内置</span></span>
+      <span><svg class="ico ico-xs" aria-hidden="true"><use href="#i-folder"/></svg>便携目录 <span class="mono" style="margin-left:4px" id="sbPath">D:\LRL</span></span>
+    </div>
+    <div class="sb-r">
+      <span><svg class="ico ico-xs" aria-hidden="true"><use href="#i-download"/></svg><span id="sbDown">0 KB/s</span></span>
+      <span>内存 <span class="mono" style="margin-left:3px" id="sbMem">4096 / 16384 MB</span></span>
+      <span class="mono" id="sbVer">v0.1.0</span>
+    </div>
+  </footer>
+
+</div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

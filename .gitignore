@@ -1,0 +1,5 @@
+node_modules/
+game/
+.lrl/
+runtime/
+shot-*.png
