@@ -1,0 +1,77 @@
+# Luna Raly Launcher
+
+A portable, open-source launcher for **Minecraft: Java Edition** on Windows, built with Electron.
+便携式开源 Minecraft Java 版启动器（Windows / Electron）。
+
+![Luna Raly Launcher](screenshot.png)
+
+## What it does
+
+- **Install game versions** from the official version manifest (`piston-meta.mojang.com`), with an
+  optional BMCLAPI mirror for faster downloads in mainland China. Libraries, natives and roughly
+  3,600 asset objects are verified and fetched in parallel.
+- **Launch the game** with a bundled Java runtime — no system-wide Java installation required.
+  Memory, JVM arguments, window size and game arguments are configurable per instance.
+- **Isolated instances**: each version gets its own `mods` / `saves` / `config` folder, so mods never
+  leak between versions.
+- **Live log view** that parses the log4j event stream emitted by `client-1.12.xml`
+  (`<LegacyXMLLayout/>`), mapping WARN / ERROR / stack frames to the right visual level.
+- **Accounts**: offline accounts (single-player and LAN), and Microsoft sign-in through the
+  OAuth 2.0 device code flow.
+
+## Portable by design
+
+Everything lives next to the executable:
+
+```
+<launcher>/
+  game/          versions, libraries, assets, per-instance folders
+  runtime/       bundled JRE (optional)
+  .lrl/          config.json, accounts.json (DPAPI-encrypted tokens), logs
+```
+
+Chromium's own profile is redirected into `.lrl/chromium` as well, so nothing is written to
+`%APPDATA%`. Deleting the folder removes every trace of the launcher.
+
+## Microsoft sign-in
+
+Sign-in uses a self-registered Azure application (public client, device code flow, scopes
+`XboxLive.signin offline_access`), then the standard chain:
+
+```
+Microsoft token → Xbox Live (XBL) → XSTS → api.minecraftservices.com
+                                              ├── authentication/login_with_xbox
+                                              └── minecraft/profile
+```
+
+> **Current status:** the application ID is awaiting approval in Mojang's
+> *Java Edition Game Service API* review. Until it is allow-listed,
+> `api.minecraftservices.com` rejects the final step with
+> `403 Invalid app registration`. Everything before that step (device code, Microsoft token,
+> Xbox Live, XSTS) succeeds.
+
+Access tokens are never stored in plaintext: the refresh token and the Minecraft access token are
+encrypted with Windows DPAPI (`safeStorage`) and only decrypted in memory when launching.
+
+The launcher does **not** bypass authentication, does **not** modify game files, and cannot launch
+the game without a legitimately owned account.
+
+## Build & run
+
+```bash
+npm install
+npm start          # normal
+npm run soft       # --disable-gpu, for machines where Chromium's GPU process fails
+```
+
+Requires Node.js 20+ on Windows.
+
+## Design
+
+The UI is a glassmorphism design system (deep blue-gray base, light-cyan accent) with a custom
+24px icon set, self-drawn window chrome, and a frosted dropdown that replaces the unstylable native
+`<select>` popup. It ships in both dark and light themes.
+
+## License
+
+GPL-3.0
