@@ -20,6 +20,7 @@ const forge = require('./core/forge');
 const neoforge = require('./core/neoforge');
 const fabric = require('./core/fabric');
 const versionRepo = require('./core/version');
+const updater = require('./core/updater');
 const content = require('./core/content');
 const modrinth = require('./core/modrinth');
 const modpack = require('./core/modpack');
@@ -150,6 +151,7 @@ function createWindow() {
 app.whenReady().then(() => {
   app.setAppUserModelId('com.lunaraly.launcher');
   Menu.setApplicationMenu(null);
+  updater.cleanUpdateDir();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -419,6 +421,19 @@ ipcMain.handle('app:checkUpdate', async () => {
   } catch (e) {
     if (/HTTP 404/.test(e.message)) return { current, latest: '', url: repo, newer: false, noRelease: true };
     throw new Error('检查更新失败：' + e.message);
+  }
+});
+
+ipcMain.handle('update:apply', async () => {
+  try {
+    await updater.applyUpdate({
+      onProgress: (p) => send('update:progress', p),
+    });
+    // 脚本已脱离启动：稍后自行退出，让替换脚本接管
+    setTimeout(() => app.quit(), 1500);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
   }
 });
 

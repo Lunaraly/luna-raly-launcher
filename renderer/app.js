@@ -1557,10 +1557,25 @@
           if (r.newer) {
             const go = await confirmDlg({
               title: `发现新版本 ${r.latest}`,
-              desc: `当前是 v${r.current}。新版本需要手动下载替换，启动器不会自动更新。`,
-              okText: '打开下载页',
+              desc: `当前 v${r.current}，可一键自动更新：下载校验后自动替换文件并重启，账号与游戏数据不会丢失。`,
+              okText: '立即自动更新',
             });
-            if (go) window.open(r.url, '_blank');
+            if (go) {
+              upd.disabled = true;
+              let restarted = false;
+              api.update.onProgress((p) => {
+                if (p.phase === 'download') {
+                  setText('#sbDown', `更新中 ${Math.round(p.pct)}%`);
+                } else if (p.phase === 'restart' && !restarted) {
+                  restarted = true;
+                  toast('更新包已就绪，正在替换并重启…', 'ok');
+                }
+              });
+              const res = await api.update.apply();
+              if (!res.ok) { toast('自动更新失败：' + res.error, 'err'); upd.disabled = false; }
+            } else {
+              window.open(r.url, '_blank');
+            }
           } else if (r.noRelease) {
             toast('还没有发布过版本，仓库里有源码', '');
           } else {
