@@ -712,6 +712,25 @@
     return `<div class="empty-pane">${icon(ic, 'ico ico-lg')}<div style="color:var(--txt2);font-size:12.5px">${esc(title)}</div><div>${esc(desc)}</div></div>`;
   }
 
+  function shaderStrip() {
+    const st = state.content.shader;
+    if (!st || st.ready) return '';
+    if (st.reason) {
+      return `<div class="sh-strip warn">
+        ${icon('warn', 'ico ico-sm')}
+        <span>${esc(st.reason)}</span>
+        <button class="link" data-shader-go>去下载 Fabric ›</button>
+      </div>`;
+    }
+    const name = st.loader === 'Fabric' ? 'Iris' : 'Oculus';
+    const dep = st.loader === 'Fabric' ? 'Fabric API 会自动带上' : '前置会自动带上';
+    return `<div class="sh-strip">
+      ${icon('sun', 'ico ico-sm')}
+      <span><b>还没有光影渲染支持</b> · 安装 ${name} 后光影才会生效，${dep}</span>
+      <button class="btn accent sh-btn" data-shader-install>安装 ${name}</button>
+    </div>`;
+  }
+
   function contentFoot() {
     const full = state.content.dir || '';
     const short = full.length > 52 ? '…' + full.slice(-51) : full;
@@ -749,6 +768,11 @@
       renderWorldChips(null);
     }
 
+    state.content.shader = null;
+    if (kind === 'shaderpacks') {
+      state.content.shader = await api.shader.status(state.selectedId).catch(() => null);
+    }
+
     root.innerHTML = '<div class="ct-scroll"><div class="empty-pane">读取中…</div></div>';
     try {
       const res = await api.content.list(state.selectedId, kind, contentWorldArg());
@@ -764,15 +788,19 @@
     const root = $('#contentList');
     const { items, kind } = state.content;
     if (!items.length) {
+      const ready = state.content.shader && state.content.shader.ready;
       const hint = kind === 'mods' ? '装好 Forge 或 Fabric 之后，把 mod 的 .jar 放进来就会在启动时加载'
         : kind === 'resourcepacks' ? '放入 .zip 后，可在游戏内的「选项 → 资源包」里启用'
-          : kind === 'shaderpacks' ? '光影需要 Iris 或 OptiFine 才生效，先装好加载器再放进来'
+          : kind === 'shaderpacks'
+            ? (ready
+              ? '把光影 zip 拖进来即可；进游戏后在「选项 → 视频设置 → 光影」里选择'
+              : '装好上面的渲染支持之后，就可以往这里放光影包了')
             : '数据包只在当前存档生效，放入 .zip 后在存档里自动加载';
-      root.innerHTML = `<div class="ct-scroll">${contentEmpty('这里还是空的', hint)}</div>` + contentFoot();
+      root.innerHTML = `<div class="ct-scroll">${shaderStrip()}${contentEmpty('这里还是空的', hint)}</div>` + contentFoot();
       return;
     }
     const on = items.filter((x) => x.enabled).length;
-    const body = `<div class="ct-sum">${items.length} 个文件 · ${on} 个启用</div>` + items.map((it) => {
+    const body = shaderStrip() + `<div class="ct-sum">${items.length} 个文件 · ${on} 个启用</div>` + items.map((it) => {
       const parts = [it.version, it.author, humanSize(it.size), it.base].filter(Boolean);
       const tags = [
         it.loader && !['shader'].includes(it.loader) ? `<span class="tg">${esc(it.loader)}</span>` : '',
@@ -824,6 +852,30 @@
     } catch (e) {
       toast(cleanErr(e), 'err');
     }
+  }
+
+  async function installShaderSupport() {
+    const st = state.content.shader;
+    if (!st || !st.plan || !st.plan.length) return;
+    const name = st.loader === 'Fabric' ? 'Iris' : 'Oculus';
+    const btn = document.querySelector('[data-shader-install]');
+    if (btn) { btn.disabled = true; btn.textContent = '下载中…'; }
+    try {
+      const r = await api.shader.install(state.selectedId, st.plan);
+      const got = r.installed.length ? r.installed.map((x) => x.title).join('、') : '已是最新';
+      toast(`已安装 ${got}`, 'ok');
+      await loadContent();
+      await refreshVersions();
+    } catch (e) {
+      toast(`安装 ${name} 失败：` + cleanErr(e), 'err');
+      if (btn) { btn.disabled = false; btn.textContent = `重试安装 ${name}`; }
+    }
+  }
+
+  function setDlLoader(kind) {
+    state.loader = kind;
+    $$('#dlLoader .chip').forEach((c) => c.classList.toggle('on', c.dataset.l === kind));
+    paintDlList();
   }
 
   function bindContent() {
@@ -881,6 +933,13 @@
         }
       });
       list.addEventListener('click', (e) => {
+        if (e.target.closest('[data-shader-install]')) { installShaderSupport(); return; }
+        if (e.target.closest('[data-shader-go]')) {
+          goView('download');
+          if (!state.manifest) loadManifest().then(() => setDlLoader('fabric'));
+          else setDlLoader('fabric');
+          return;
+        }
         const t = e.target.closest('[data-toggle]');
         if (t) { contentToggle(t.dataset.toggle); return; }
         const d = e.target.closest('[data-del]');

@@ -200,6 +200,7 @@ function describe(dir, file, kind) {
     enabled,
     size: st.size,
     mtime: st.mtimeMs,
+    id: meta.id || '',
     title: meta.title || name.replace(/\.(jar|zip)$/i, ''),
     version: meta.version || '',
     author: meta.author || '',

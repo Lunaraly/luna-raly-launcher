@@ -967,3 +967,21 @@ html[data-theme="light"] .btn.danger{color:#a5343f;border-color:rgba(181,56,74,.
 .ct-hint{flex:none;opacity:.7}
 .content-list.drop{outline:1.5px dashed var(--accent-brd);outline-offset:-6px;border-radius:var(--r-lg)}
 .content-list.drop .ct-foot{color:var(--accent);opacity:1}
+
+/* 光影支持提示条 */
+.sh-strip{display:flex;align-items:center;gap:9px;margin:6px 6px 8px;padding:9px 11px;border-radius:9px;
+  font-size:11.5px;line-height:1.5;color:var(--txt2);
+  background:rgba(127,224,236,.1);border:1px solid rgba(127,224,236,.28)}
+.sh-strip .ico{color:var(--accent);flex:none}
+.sh-strip b{color:var(--txt1);font-weight:600}
+.sh-strip .link{margin-left:auto;flex:none}
+.sh-strip.warn{background:rgba(227,193,121,.09);border-color:rgba(227,193,121,.28);color:var(--warn)}
+.sh-strip.warn .ico{color:var(--warn)}
+.sh-strip .sh-btn{margin-left:auto;height:26px;padding:0 13px;font-size:11.5px;flex:none;
+  color:#052029;border-color:rgba(127,224,236,.55);
+  background:linear-gradient(180deg, rgba(127,224,236,.88), rgba(88,196,216,.62));
+  box-shadow:0 8px 18px -12px rgba(79,195,217,.9), inset 0 1px 0 rgba(255,255,255,.5)}
+.sh-strip .sh-btn:hover{background:linear-gradient(180deg, rgba(140,232,243,.95), rgba(96,206,226,.72))}
+html[data-theme="light"] .sh-strip .sh-btn{color:#fff;background:linear-gradient(180deg,#129bb4,#0b7289);
+  border-color:transparent;box-shadow:0 8px 16px -12px rgba(11,114,137,.8)}
+.sh-strip .sh-btn[disabled]{opacity:.6;pointer-events:none}

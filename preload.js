@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('lrl', {
     worlds: (id) => ipcRenderer.invoke('content:worlds', { id }),
     openDir: (id, kind, world) => ipcRenderer.invoke('content:openDir', { id, kind, world }),
   },
+  shader: {
+    status: (id) => ipcRenderer.invoke('shader:status', { id }),
+    install: (id, slugs) => ipcRenderer.invoke('shader:install', { id, slugs }),
+    onProgress: (cb) => sub('shader:progress', cb),
+  },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (patch) => ipcRenderer.invoke('config:set', patch),

@@ -18,6 +18,7 @@ const forge = require('./core/forge');
 const fabric = require('./core/fabric');
 const versionRepo = require('./core/version');
 const content = require('./core/content');
+const modrinth = require('./core/modrinth');
 const crypto = require('node:crypto');
 
 // 便携模式：数据目录始终跟随可执行文件
@@ -239,6 +240,49 @@ ipcMain.handle('content:install', async (_e, { id, kind, world }) => {
   if (res.canceled || !res.filePaths || !res.filePaths.length) return { canceled: true, added: [] };
   const added = content.install(id, kind, res.filePaths, { world });
   return { canceled: false, added };
+});
+
+/* ------------------------------ 光影支持 ------------------------------ */
+function versionInfo(id) {
+  const hit = installer.listLocal().find((v) => v.id === id);
+  if (!hit) throw new Error('实例不存在，请先刷新版本列表');
+  return hit;
+}
+
+ipcMain.handle('shader:status', (_e, { id }) => {
+  const v = versionInfo(id);
+  const game = v.baseVersion || v.id;
+  const loader = v.loader;
+  const mods = content.list(id, 'mods', {}).items;
+  const hasIris = mods.some((m) => /^iris$/i.test(m.id || '') || /^iris/i.test(m.base));
+  const hasOculus = mods.some((m) => /^oculus$/i.test(m.id || '') || /^oculus/i.test(m.base));
+
+  let plan = [];
+  let reason = '';
+  if (loader === 'Fabric') plan = ['iris'];
+  else if (loader === 'Forge') plan = ['oculus'];
+  else reason = '光影需要 Fabric（Iris）或 Forge（Oculus）作为前置，当前实例是原版';
+
+  return { game, loader, plan, reason, hasIris, hasOculus, ready: plan.length > 0 && (hasIris || hasOculus) };
+});
+
+ipcMain.handle('shader:install', async (_e, { id, slugs }) => {
+  const v = versionInfo(id);
+  const game = v.baseVersion || v.id;
+  const loader = String(v.loader || '').toLowerCase();
+  if (!['fabric', 'forge', 'neoforge', 'quilt'].includes(loader)) {
+    throw new Error('当前实例不是模组加载器版本，无法安装光影支持');
+  }
+  const list = Array.isArray(slugs) && slugs.length ? slugs : (loader === 'fabric' ? ['iris'] : ['oculus']);
+  const res = await modrinth.install(id, list, game, loader, {
+    onProgress: (p) => send('shader:progress', { id, ...p }),
+  });
+  send('launch:log', {
+    level: 'info',
+    text: `光影支持：已安装 ${res.installed.map((x) => x.title).join('、') || '（无需下载）'}`,
+    time: Date.now(),
+  });
+  return { ...res, game, loader };
 });
 
 /* ------------------------------ 账号 ------------------------------ */
