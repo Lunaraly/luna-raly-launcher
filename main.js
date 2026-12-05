@@ -32,6 +32,19 @@ ensure();
 app.setPath('userData', path.join(dirs.data(), 'chromium'));
 app.setPath('sessionData', path.join(dirs.data(), 'chromium'));
 
+// 单实例锁：重复启动时聚焦已有窗口，避免两个进程并发写 .lrl 配置
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
+
 let win = null;
 const running = new Map(); // id -> { child, startedAt, logStream, stopRequested }
 let msFlow = null;
