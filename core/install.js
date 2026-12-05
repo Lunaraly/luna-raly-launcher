@@ -43,11 +43,19 @@ function saveJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
 }
 
+async function withRetry(fn, times = 2, delay = 2000) {
+  let err;
+  for (let i = 0; i < times; i += 1) {
+    try { return await fn(); } catch (e) { err = e; if (i < times - 1) await new Promise((r) => setTimeout(r, delay)); }
+  }
+  throw err;
+}
+
 /**
  * 双源自适应下载：主源失败立刻切备源；滑动窗口内主源差评率过高（失败或慢速）
  * 就互换主备（每批最多 2 次，防抖动）。慢速判定：大文件 <80KB/s 且耗时 >2s，小文件 >8s。
  */
-async function downloadMany(items, { concurrency, onFile }) {
+async function downloadMany(items, { concurrency, onFile, allow404Skip = false }) {
   let bytes = 0;
   const failures = [];
   let swapped = 0;
@@ -70,18 +78,22 @@ async function downloadMany(items, { concurrency, onFile }) {
   };
   await net.pool(items, Math.max(1, concurrency), async (it) => {
     try {
-      const r = await net.download(it.url, it.dest, { size: it.size, onBytes, retries: 0 });
+      const r = await net.download(it.url, it.dest, { size: it.size, retries: 0 });
       judge(true, isSlow(r));
       bytes += r.bytes;
     } catch (err) {
+      // 老版本清单里有些库在官方/镜像上从未发布（如 jinput-platform 无后缀 jar），
+      // 404 是确定性缺失而非网络故障：跳过不影响启动（classpath 容忍缺失 jar）
+      if (allow404Skip && /^HTTP 404/.test(err.message)) return;
       // 主源失败立刻换备源（备源允许重试一次）
       if (it.fallback && it.fallback !== it.url) {
         try {
-          const r = await net.download(it.fallback, it.dest, { size: it.size, onBytes, retries: 1 });
+          const r = await net.download(it.fallback, it.dest, { size: it.size, retries: 1 });
           judge(false, false);
           bytes += r.bytes;
           return;
         } catch (e2) {
+          if (allow404Skip && /^HTTP 404/.test(e2.message)) return;
           judge(false, false);
           throw e2;
         }
@@ -127,13 +139,14 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
   }));
   let bytes = 0;
   if (libItems.length) {
-    bytes += await downloadMany(libItems, {
+    bytes += await withRetry(() => downloadMany(libItems, {
       concurrency,
+      allow404Skip: true,
       onFile: (done, total, it, b) => emit({
         stage: 'libraries', pct: 10 + (done / total) * 28,
         detail: path.basename(it.dest), done, total, bytes: b,
       }),
-    });
+    }));
   }
   emit({ stage: 'libraries', pct: 38, force: true });
 
@@ -147,7 +160,7 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
       dest: path.join(dirs.libraries(), n.path),
       size: n.size,
     }));
-    await downloadMany(natItems, { concurrency, onFile: () => {} });
+    await withRetry(() => downloadMany(natItems, { concurrency, allow404Skip: true, onFile: () => {} }));
     for (const n of natItems) {
       try {
         const zip = new AdmZip(n.dest);
@@ -177,13 +190,13 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
       size: o.size,
       name,
     }));
-    await downloadMany(items, {
+    await withRetry(() => downloadMany(items, {
       concurrency: Math.max(2, concurrency, 10),
       onFile: (done, total, it, b) => emit({
         stage: 'assets', pct: 41 + (done / total) * 56,
         detail: `${done}/${total}`, done, total, bytes: b,
       }),
-    });
+    }), 3, 3000);
 
     // 旧版本资源映射
     if (index.virtual || index.map_to_resources) {
