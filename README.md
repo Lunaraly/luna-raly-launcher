@@ -61,6 +61,21 @@ applies to everything** — version manifests, library and asset downloads, Modr
 with optional credentials. No third-party dependency: the tunnel is implemented on top of `node:net`
 and `node:tls`.
 
+## Build
+
+```bash
+npm install
+npm run dist     # → dist/LunaRalyLauncher-<version>-win64.zip
+```
+
+The zip is fully portable: extract anywhere and run. `game/`, `runtime/` and `.lrl/` are created
+next to the executable on first launch — nothing is written to %APPDATA%. Two notes:
+
+- The bundled **Java runtime is not included** in the zip (it is 150 MB); install a game version and
+  the launcher will look for a system JRE, or drop one into `runtime/`.
+- If your network cannot reach GitHub, set `ELECTRON_BUILDER_BINARIES_MIRROR` to a mirror (for
+  example `https://npmmirror.com/mirrors/electron-builder-binaries/`) before running `npm run dist`.
+
 ## Portable by design
 
 Everything lives next to the executable:

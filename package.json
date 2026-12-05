@@ -1,6 +1,6 @@
 {
   "name": "luna-raly-launcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Luna Raly Launcher - portable Minecraft launcher",
   "main": "main.js",
   "author": "LRL",
@@ -8,12 +8,45 @@
   "scripts": {
     "start": "electron .",
     "soft": "electron . --disable-gpu",
-    "dev": "electron . --dev"
+    "dev": "electron . --dev",
+    "dist": "electron-builder --win zip --publish never"
   },
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "adm-zip": "^0.6.1"
+  },
+  "build": {
+    "appId": "com.lunaraly.launcher",
+    "productName": "Luna Raly Launcher",
+    "copyright": "Copyright © 2026 Lunaraly",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core/**/*",
+      "renderer/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "LunaRalyLauncher-${version}-win64.${ext}"
+    },
+    "compression": "normal",
+    "npmRebuild": false
   }
 }

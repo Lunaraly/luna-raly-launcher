@@ -3,3 +3,4 @@ game/
 .lrl/
 runtime/
 shot-*.png
+dist/
