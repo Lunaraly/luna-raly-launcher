@@ -1,6 +1,6 @@
 {
   "name": "luna-raly-launcher",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Luna Raly Launcher - portable Minecraft launcher",
   "main": "main.js",
   "author": "LRL",

@@ -429,8 +429,10 @@ ipcMain.handle('update:apply', async () => {
     await updater.applyUpdate({
       onProgress: (p) => send('update:progress', p),
     });
-    // 脚本已脱离启动：稍后自行退出，让替换脚本接管
+    // 脚本已脱离启动：1.5s 后正常退出；若退出被挂起，8s 强制退出兜底，
+    // 否则替换脚本会一直等本进程退出（看起来像卡死）
     setTimeout(() => app.quit(), 1500);
+    setTimeout(() => app.exit(0), 8000);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message };

@@ -125,12 +125,14 @@ async function applyUpdate({ onProgress } = {}) {
   writeScript(script, mode, vars);
 
   emit(onProgress, { phase: 'restart', pct: 100 });
+  // CREATE_NO_WINDOW（0x08000000）保证无控制台黑窗；不用 detached（与该标志冲突时
+  // hide 会失效，正是黑窗闪现的原因）。Windows 上父进程退出不会杀死普通子进程。
   const child = spawn('cmd.exe', ['/c', script], {
-    detached: true,
     stdio: 'ignore',
     cwd: exeDir,
     env: { ...process.env, ...vars },
     windowsHide: true,
+    creationflags: 0x08000000,
   });
   child.unref();
   return { latest, mode, script };
@@ -154,4 +156,4 @@ function cleanUpdateDir() {
   } catch { /* 目录不存在就算了 */ }
 }
 
-module.exports = { applyUpdate, cleanUpdateDir, packMode };
+module.exports = { applyUpdate, cleanUpdateDir, packMode, writeScript };
