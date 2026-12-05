@@ -17,7 +17,15 @@
     content: { kind: 'mods', world: '', items: [], dir: '', worldList: [] },
     running: false, launching: false, install: null, installSpeed: 0,
     logs: [], logFilter: 'all', logQuery: '',
-    filter: { q: '', kind: 'all' }, runStart: 0, runTimer: null, speedTimer: null,
+    filter: { q: '', kind: 'all' }, runTimer: null, speedTimer: null,
+    runningIds: new Set(), runningStarts: new Map(),
+  };
+
+  const isRunning = (id) => state.runningIds.has(id);
+  const isAnyRunning = () => state.runningIds.size > 0;
+  const fmtElapsed = (id) => {
+    const s = Math.floor((Date.now() - (state.runningStarts.get(id) || Date.now())) / 1000);
+    return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
   };
 
   const VIEW_CRUMB = {
@@ -447,7 +455,7 @@
           <span class="n">${esc(v.id)}</span>
           <span class="m">${esc(v.loader)} · ${v.mods} 模组</span>
         </span>
-        <i class="st ${state.running && state.selectedId === v.id ? 'live' : ''}"></i>
+        <i class="st ${isRunning(v.id) ? 'live' : ''}"></i>
       </button>`;
     }).join('');
 
@@ -501,11 +509,13 @@
     }
     $('#sbMem').textContent = `${v.memory} / ${state.info.totalMem} MB`;
     renderRecent(v);
-    $('#launchBtn').classList.toggle('is-running', state.running && state.selectedId === v.id);
-    $('#launchLbl').textContent = state.running && state.selectedId === v.id ? '结束游戏' : '启动游戏';
-    $('#heroRun').style.display = state.running && state.selectedId === v.id ? '' : 'none';
-    // 状态栏的常驻启动按钮必须跟着选中项走，否则会指向别的实例
-    if (!state.running) $('#sbLaunchTxt').textContent = `启动 ${v.id}`;
+    const run = isRunning(v.id);
+    $('#launchBtn').classList.toggle('is-running', run);
+    $('#launchLbl').textContent = run ? '结束游戏' : '启动游戏';
+    $('#heroRun').style.display = run ? '' : 'none';
+    // 状态栏的常驻启动按钮必须跟着选中项走，运行中也要更新成“结束”，否则会指向别的实例
+    $('#sbLaunchTxt').textContent = run ? `结束 ${v.id}` : `启动 ${v.id}`;
+    $('#sbLaunch').classList.toggle('run', run);
     renderConfigFor(v);
   }
 
@@ -580,23 +590,53 @@
     }
   }
 
-  function startRunTimer() {
-    stopRunTimer();
-    state.runStart = Date.now();
-    state.runTimer = setInterval(() => {
-      const s = Math.floor((Date.now() - state.runStart) / 1000);
-      const t = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
-      $('#launchSub').textContent = `运行中 ${t}`;
-      $('#sbStateTxt').textContent = `游戏运行中 · 已运行 ${t}`;
-      $('#sbLaunchTxt').textContent = `结束 ${state.selectedId}`;
-    }, 1000);
+  /** 每秒刷新：选中实例在跑就显示它的时长，否则显示实例数量 */
+  function tickRun() {
+    const n = state.runningIds.size;
+    if (!n) return;
+    const id = state.selectedId;
+    if (isRunning(id)) $('#launchSub').textContent = `运行中 ${fmtElapsed(id)}`;
+    if (n === 1) {
+      const only = [...state.runningIds][0];
+      $('#sbStateTxt').textContent = `游戏运行中 · ${only} · ${fmtElapsed(only)}`;
+    } else {
+      $('#sbStateTxt').textContent = `游戏运行中 · ${n} 个实例`;
+    }
   }
-  function stopRunTimer() { if (state.runTimer) clearInterval(state.runTimer); state.runTimer = null; }
+  function ensureRunTicker() {
+    if (state.runTimer) return;
+    state.runTimer = setInterval(tickRun, 1000);
+    tickRun();
+  }
+  function maybeStopRunTicker() {
+    if (!state.runningIds.size && state.runTimer) {
+      clearInterval(state.runTimer);
+      state.runTimer = null;
+    }
+  }
+
+  const memOf = (id) => (state.versions.find((v) => v.id === id) || {}).memory || 0;
 
   async function doLaunch() {
-    if (state.running) { await api.launch.kill(); return; }
+    if (isRunning(state.selectedId)) { await api.launch.kill(state.selectedId); return; }
     if (!state.selectedId) return;
     if (!currentAccount()) { toast('请先在「账号」页添加账号', 'err'); goView('accounts'); return; }
+
+    // 多开确认：把所有在跑实例和新实例的内存加在一起，超了要提醒
+    if (state.runningIds.size) {
+      const others = [...state.runningIds];
+      const total = others.reduce((a, id) => a + memOf(id), memOf(state.selectedId));
+      const over = total > state.info.totalMem * 0.85;
+      const ok = await confirmDlg({
+        title: '同时运行多个实例',
+        desc: `已有 ${others.length} 个实例在运行（${others.join('、')}）。`
+          + `加上这个实例共需要约 ${total} MB 内存${over ? `，超过了本机内存（${state.info.totalMem} MB）的 85%，可能会卡顿或崩溃` : ''}。`,
+        okText: '仍然启动',
+        danger: over,
+      });
+      if (!ok) return;
+    }
+
     setLaunching(true);
     pushLog({ level: 'info', text: `--- 请求启动 ${state.selectedId} ---`, time: Date.now() });
     try {
@@ -611,29 +651,42 @@
 
   function onLaunchState(s) {
     if (s.state === 'running') {
-      state.running = true; state.launching = false;
+      state.runningIds.add(s.id);
+      state.runningStarts.set(s.id, Date.now());
+      state.launching = false;
       setLaunching(false);
-      $('#launchBtn').classList.add('is-running');
-      $('#launchLbl').textContent = '结束游戏';
-      $('#heroRun').style.display = '';
-      $('#sbState').className = 'sb-state run';
-      $('#sbStateTxt').textContent = '游戏启动中 · 等待窗口';
-      $('#sbLaunch').classList.add('run');
-      $('#sbLaunchTxt').textContent = `结束 ${s.id}`;
-      startRunTimer();
+      ensureRunTicker();
+      if (s.id === state.selectedId) {
+        $('#launchBtn').classList.add('is-running');
+        $('#launchLbl').textContent = '结束游戏';
+        $('#heroRun').style.display = '';
+        $('#sbState').className = 'sb-state run';
+        $('#sbLaunch').classList.add('run');
+        $('#sbLaunchTxt').textContent = `结束 ${s.id}`;
+      }
+      tickRun();
       renderInstances();
     } else if (s.state === 'exited' || s.state === 'crashed' || s.state === 'failed') {
-      state.running = false;
-      stopRunTimer();
-      $('#launchBtn').classList.remove('is-running');
-      $('#launchLbl').textContent = '启动游戏';
-      const sv = state.versions.find((v) => v.id === s.id) || {};
-      $('#launchSub').textContent = `Java ${sv.javaVersion || ''}+ · ${sv.memory || ''} MB`;
-      $('#heroRun').style.display = 'none';
-      $('#sbState').className = 'sb-state';
-      $('#sbStateTxt').textContent = s.state === 'exited' ? '就绪 · 游戏已退出' : '就绪 · 上次启动异常';
-      $('#sbLaunch').classList.remove('run');
-      $('#sbLaunchTxt').textContent = `启动 ${state.selectedId}`;
+      const wasSelected = s.id === state.selectedId;
+      state.runningIds.delete(s.id);
+      state.runningStarts.delete(s.id);
+      if (wasSelected) {
+        $('#launchBtn').classList.remove('is-running');
+        $('#launchLbl').textContent = '启动游戏';
+        const sv = state.versions.find((v) => v.id === s.id) || {};
+        $('#launchSub').textContent = `Java ${sv.javaVersion || ''}+ · ${sv.memory || ''} MB`;
+        $('#heroRun').style.display = 'none';
+        $('#sbLaunch').classList.remove('run');
+        $('#sbLaunchTxt').textContent = `启动 ${state.selectedId}`;
+      }
+      if (isAnyRunning()) {
+        tickRun();
+        if (s.id === state.selectedId && s.state !== 'exited') toast(`游戏异常退出（${s.id}）`, 'err');
+      } else {
+        maybeStopRunTicker();
+        $('#sbState').className = 'sb-state';
+        $('#sbStateTxt').textContent = s.state === 'exited' ? '就绪 · 游戏已退出' : '就绪 · 上次启动异常';
+      }
       renderInstances();
       refreshVersions().then(() => {
         if (state.selectedId) selectVersion(state.selectedId);
@@ -1614,10 +1667,13 @@
     const note = $('.side-foot .mini-note b');
     if (note) note.textContent = j ? `JRE ${j.major}` : '未检测到';
     setText('#sbMem', `${state.config.memory} / ${state.info.totalMem} MB`);
-    setText('#sbStateTxt', state.running ? '游戏运行中' : '就绪 · 未检测到游戏进程');
-    setText('#sbLaunchTxt', state.running ? `结束 ${state.selectedId}` : `启动 ${state.selectedId || '—'}`);
+    const anyRun = isAnyRunning();
+    if (!anyRun) setText('#sbStateTxt', '就绪 · 未检测到游戏进程');
+    else if (isRunning(state.selectedId)) setText('#sbStateTxt', `游戏运行中 · ${state.selectedId} · ${fmtElapsed(state.selectedId)}`);
+    else setText('#sbStateTxt', `游戏运行中 · ${state.runningIds.size} 个实例`);
+    setText('#sbLaunchTxt', isRunning(state.selectedId) ? `结束 ${state.selectedId}` : `启动 ${state.selectedId || '—'}`);
     const sl = $('#sbLaunch');
-    if (sl) sl.classList.toggle('run', state.running);
+    if (sl) sl.classList.toggle('run', isRunning(state.selectedId));
   }
 
   /* ============================ 绑定 ============================ */
@@ -1767,11 +1823,15 @@
       api.launch.onState(onLaunchState);
 
       const r = await api.launch.isRunning();
-      if (r.running) {
-        state.running = true;
-        state.selectedId = r.id;
+      (r.ids || []).forEach((id) => {
+        state.runningIds.add(id);
+        state.runningStarts.set(id, Date.now());
+      });
+      if (state.runningIds.size) {
+        ensureRunTicker();
+        const sel = state.runningIds.has(state.selectedId) ? state.selectedId : [...state.runningIds][0];
         $('#sbLaunch').classList.add('run');
-        $('#sbLaunchTxt').textContent = `结束 ${r.id}`;
+        $('#sbLaunchTxt').textContent = `结束 ${sel}`;
       }
 
       $('#crumb').textContent = '版本列表';

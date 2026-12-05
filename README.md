@@ -38,6 +38,9 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
 - **Shader support in one click**: the shader tab detects whether the instance can run shaders and
   offers to install **Iris** (Fabric) or **Oculus** (Forge) from Modrinth, resolving required
   dependencies automatically — Iris pulls Sodium, so nothing is hard-coded.
+- **Multi-instance launching**: run several game instances at once — each gets its own process,
+  log file and runtime timer. Starting a second one asks for confirmation and adds up the configured
+  memory of everything that would be running, warning when it exceeds 85% of physical RAM.
 - **Instance management**: rename an instance (version directory, JSON, and every child that inherits
   from it are updated together) or duplicate one — the copy is a new version that inherits the
   original, so mods and config are duplicated but the client jar is not.

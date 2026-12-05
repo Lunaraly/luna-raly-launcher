@@ -66,7 +66,7 @@ contextBridge.exposeInMainWorld('lrl', {
   },
   launch: {
     start: (id) => ipcRenderer.invoke('launch:start', id),
-    kill: () => ipcRenderer.invoke('launch:kill'),
+    kill: (id) => ipcRenderer.invoke('launch:kill', id),
     isRunning: () => ipcRenderer.invoke('launch:isRunning'),
     onLog: (cb) => sub('launch:log', cb),
     onState: (cb) => sub('launch:state', cb),

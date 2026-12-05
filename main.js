@@ -33,11 +33,8 @@ app.setPath('userData', path.join(dirs.data(), 'chromium'));
 app.setPath('sessionData', path.join(dirs.data(), 'chromium'));
 
 let win = null;
-let child = null;
-let runningId = null;
-let logStream = null;
+const running = new Map(); // id -> { child, startedAt, logStream, stopRequested }
 let msFlow = null;
-let stopRequested = false; // 用户主动结束：退出码为 null 时不能当成崩溃
 
 /** 日志页的分发口：关掉「显示启动日志」后仍然写文件，只是不推到界面 */
 function uiLog(payload) {
@@ -133,7 +130,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (child) { try { child.kill(); } catch {} }
+  for (const e of running.values()) { try { e.child.kill(); } catch { /* ignore */ } }
   app.quit();
 });
 
@@ -219,7 +216,7 @@ ipcMain.handle('manifest:list', async () => {
 ipcMain.handle('versions:clone', (_e, { id, newId }) => instanceOps.clone(id, newId));
 
 ipcMain.handle('versions:rename', (_e, { id, newId }) => {
-  if (child) throw new Error('游戏运行中，先结束游戏再重命名');
+  if (running.size) throw new Error('有实例正在运行，先结束游戏再重命名');
   return instanceOps.rename(id, newId);
 });
 
@@ -588,7 +585,7 @@ function levelOf(lv) {
   return 'info';
 }
 
-function emitLine(level, text) {
+function emitLine(level, text, logStream) {
   if (!text || !text.trim()) return;
   const clean = text.replace(/^\[STDERR\]:?/, '').replace(/^[\s\u0000-\u001f]+/, '').replace(/\s+$/, '');
   if (!clean) return;
@@ -598,7 +595,7 @@ function emitLine(level, text) {
   if (logStream) logStream.write(clean + '\n');
 }
 
-function pipeLog(stream) {
+function pipeLog(stream, logStream) {
   let buf = '';
   stream.setEncoding('utf8');
   stream.on('data', (chunk) => {
@@ -614,7 +611,7 @@ function pipeLog(stream) {
     buf = lines.pop();
     for (const l of lines) {
       const lv = /ERROR|FATAL/.test(l) ? 'erro' : /WARN/.test(l) ? 'warn' : 'info';
-      emitLine(lv, l);
+      emitLine(lv, l, logStream);
     }
   });
 
@@ -627,13 +624,13 @@ function pipeLog(stream) {
     const tag = attr('thread') && !/Render|main|Netty/i.test(attr('thread')) ? '' : '';
     const msg = (/<log4j:Message><!\[CDATA\[([\s\S]*?)\]\]><\/log4j:Message>/.exec(block) || [])[1] || '';
     const thr = (/<log4j:Throwable><!\[CDATA\[([\s\S]*?)\]\]><\/log4j:Throwable>/.exec(block) || [])[1] || '';
-    String(msg).split(/\r?\n/).forEach((l) => emitLine(lv, l));
-    if (thr) String(thr).split(/\r?\n/).slice(0, 60).forEach((l) => emitLine('dim', l));
+    String(msg).split(/\r?\n/).forEach((l) => emitLine(lv, l, logStream));
+    if (thr) String(thr).split(/\r?\n/).slice(0, 60).forEach((l) => emitLine('dim', l, logStream));
   }
 }
 
 ipcMain.handle('launch:start', async (_e, id) => {
-  if (child) throw new Error('已有游戏进程在运行');
+  if (running.has(id)) throw new Error(`实例 ${id} 已在运行`);
   const account = await resolveAccount();
   const cfg = store.config();
 
@@ -649,38 +646,45 @@ ipcMain.handle('launch:start', async (_e, id) => {
 
   fs.mkdirSync(p.gameDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  logStream = fs.createWriteStream(path.join(dirs.logs(), `launch-${stamp}.log`), { flags: 'a' });
+  const entry = {
+    child: null,
+    startedAt: Date.now(),
+    logStream: fs.createWriteStream(path.join(dirs.logs(), `launch-${stamp}.log`), { flags: 'a' }),
+    stopRequested: false,
+  };
+  running.set(id, entry);
 
   uiLog({ level: 'info', text: `--- 启动 ${id} · Java ${p.java.version} · ${cfg.memory}MB ---`, time: Date.now() });
   uiLog({ level: 'dim', text: `${p.javaPath} ${p.args.join(' ')}`, time: Date.now() });
 
-  child = spawn(p.javaPath, p.args, { cwd: p.gameDir, windowsHide: true, env: process.env });
-  runningId = id;
+  entry.child = spawn(p.javaPath, p.args, { cwd: p.gameDir, windowsHide: true, env: process.env });
+  store.saveInstanceConfig(id, { lastPlayed: entry.startedAt });
 
-  const startedAt = Date.now();
-  store.saveInstanceConfig(id, { lastPlayed: startedAt });
+  entry.child.stdout && pipeLog(entry.child.stdout, entry.logStream);
+  entry.child.stderr && pipeLog(entry.child.stderr, entry.logStream);
 
-  child.stdout && pipeLog(child.stdout);
-  child.stderr && pipeLog(child.stderr);
+  const cleanup = () => {
+    running.delete(id);
+    if (entry.logStream) { entry.logStream.end(); entry.logStream = null; }
+  };
 
-  child.on('error', (err) => {
-    stopRequested = false;
+  entry.child.on('error', (err) => {
+    entry.stopRequested = false;
     uiLog({ level: 'erro', text: '进程启动失败: ' + err.message, time: Date.now() });
     send('launch:state', { state: 'failed', id, error: err.message });
-    child = null; runningId = null;
-    if (logStream) { logStream.end(); logStream = null; }
+    cleanup();
   });
 
-  child.on('exit', (rawCode) => {
-    const dur = Math.round((Date.now() - startedAt) / 1000);
-    const intentional = stopRequested;
-    stopRequested = false;
+  entry.child.on('exit', (rawCode) => {
+    const dur = Math.round((Date.now() - entry.startedAt) / 1000);
+    const intentional = entry.stopRequested;
+    entry.stopRequested = false;
     // 主动结束进程时 Windows 给出的退出码是 null，不能等同于崩溃
     const code = intentional ? 0 : rawCode;
     store.saveInstanceConfig(id, { lastExit: { code, at: Date.now(), duration: dur, intentional } });
     uiLog({
       level: code === 0 ? 'info' : 'erro',
-      text: `游戏进程${intentional ? '已被手动结束' : '退出'}，代码 ${code === null ? 'null' : code}，运行 ${dur}s`,
+      text: `${id} 游戏进程${intentional ? '已被手动结束' : '退出'}，代码 ${code === null ? 'null' : code}，运行 ${dur}s`,
       time: Date.now(),
     });
     send('launch:state', {
@@ -690,22 +694,28 @@ ipcMain.handle('launch:start', async (_e, id) => {
       duration: dur,
       intentional,
     });
-    child = null; runningId = null;
-    if (logStream) { logStream.end(); logStream = null; }
-    // 异常退出且勾了「崩溃时保留窗口」时，不要跟着关启动器
-    const keepOnCrash = code !== 0 && cfg.crashKeep !== false;
-    if (cfg.closeBehavior === 'close' && !keepOnCrash) app.quit();
+    cleanup();
+    // 所有实例都结束了才考虑退出启动器；异常退出且勾了「崩溃时保留窗口」时不退出
+    if (!running.size && cfg.closeBehavior === 'close') {
+      const keepOnCrash = code !== 0 && cfg.crashKeep !== false;
+      if (!keepOnCrash) app.quit();
+    }
   });
 
-  send('launch:state', { state: 'running', id, pid: child.pid });
-  return { pid: child.pid, java: p.java.version, cwd: p.gameDir };
+  send('launch:state', { state: 'running', id, pid: entry.child.pid });
+  return { pid: entry.child.pid, java: p.java.version, cwd: p.gameDir };
 });
 
-ipcMain.handle('launch:kill', () => {
-  if (!child) return false;
-  stopRequested = true;
-  try { child.kill(); } catch {}
+ipcMain.handle('launch:kill', (_e, id) => {
+  const ids = id && running.has(id) ? [id] : [...running.keys()];
+  if (!ids.length) return false;
+  for (const k of ids) {
+    const e = running.get(k);
+    if (!e) continue;
+    e.stopRequested = true;
+    try { e.child.kill(); } catch { /* 进程可能已经退出 */ }
+  }
   return true;
 });
 
-ipcMain.handle('launch:isRunning', () => ({ running: !!child, id: runningId }));
+ipcMain.handle('launch:isRunning', () => ({ ids: [...running.keys()] }));
