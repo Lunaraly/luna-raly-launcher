@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('lrl', {
   },
   modpack: {
     pick: () => ipcRenderer.invoke('modpack:pick'),
-    install: (file) => ipcRenderer.invoke('modpack:install', { file }),
+    install: (file, targetInstance) => ipcRenderer.invoke('modpack:install', { file, targetInstance }),
   },
   shader: {
     status: (id) => ipcRenderer.invoke('shader:status', { id }),

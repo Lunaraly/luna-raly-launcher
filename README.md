@@ -16,6 +16,12 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
   Fabric is resolved purely from `meta.fabricmc.net` profile JSON; Forge runs the official installer
   headless (`--installClient`) and then places the patched client jar into the version slot the
   launcher expects. Both result in a normal version entry that can be launched or removed on its own.
+- **Pack import**: four formats are recognised automatically — **Modrinth** `.mrpack`, **CurseForge**
+  manifests, **Prism/MultiMC** exports, and plain zips that simply contain `mods/` + `config/`
+  (the "someone sent me a pack" case). The first three create their own instance; a plain zip has no
+  version information, so its contents are merged into the currently selected instance.
+  CurseForge packages that contain only a manifest are rejected with an explanation: without an API
+  key there is no way to fetch the referenced mods.
 - **Modrinth modpacks**: import a `.mrpack` in one step. The launcher resolves the declared loader
   version, installs it if missing, downloads every file listed in `modrinth.index.json` (verifying
   SHA-1), and unpacks `overrides/` and `client-overrides/` (`server-overrides/` is skipped). The pack

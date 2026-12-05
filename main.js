@@ -222,19 +222,22 @@ ipcMain.handle('modpack:pick', async () => {
   if (res.canceled || !res.filePaths || !res.filePaths.length) return { canceled: true };
   const file = res.filePaths[0];
   const info = modpack.inspect(file);
-  return { canceled: false, ...info };
+  return { canceled: false, ...info, file };
 });
 
-ipcMain.handle('modpack:install', async (_e, { file }) => {
+ipcMain.handle('modpack:install', async (_e, { file, targetInstance }) => {
   const cfg = store.config();
   const r = await modpack.install(file, {
     mirror: cfg.mirror,
     concurrency: cfg.concurrency,
+    targetInstance: targetInstance || '',
     onProgress: (p) => send('install:progress', { id: 'modpack', ...p }),
   });
   send('launch:log', {
     level: 'info',
-    text: `导入整合包「${r.name}」：${r.files} 个文件、${r.overrides} 个覆盖文件，版本 ${r.game}`,
+    text: r.raw
+      ? `导入完整包「${r.name}」：${r.files} 个文件 → ${r.id}`
+      : `导入整合包「${r.name}」：${r.files} 个文件、${r.overrides} 个覆盖文件，版本 ${r.game}`,
     time: Date.now(),
   });
   return r;

@@ -1183,6 +1183,13 @@
     }
   }
 
+  const PACK_FORMAT = {
+    modrinth: 'Modrinth 整合包',
+    curseforge: 'CurseForge 整合包',
+    prism: 'Prism / MultiMC 实例',
+    raw: '完整包（含 mod 文件）',
+  };
+
   async function importModpack() {
     let info;
     try {
@@ -1193,14 +1200,35 @@
     }
     if (!info || info.canceled) return;
 
-    const loaderText = info.kind === 'vanilla'
+    // 只有清单没有文件的 CurseForge 包：先讲清楚原因，别让用户等下载
+    if (info.needsApi) {
+      await confirmDlg({
+        title: `无法导入「${info.name}」`,
+        desc: `${info.note}。可行的替代：改用 Modrinth 上架的同款整合包，或请分享者提供包含 mod 文件的完整压缩包。`,
+        okText: '知道了',
+      });
+      return;
+    }
+
+    const raw = info.format === 'raw';
+    if (raw && !state.selectedId) {
+      toast('这个压缩包没有版本信息，先在版本列表里选一个实例再导入', 'err');
+      return;
+    }
+
+    const loaderText = info.kind === 'vanilla' || !info.kind
       ? '原版'
       : `${info.kind === 'fabric' ? 'Fabric' : 'Forge'} ${info.loaderVer}`;
+    const head = `${PACK_FORMAT[info.format] || '整合包'} · ${info.name}`;
+    const body = raw
+      ? `将解压到当前实例「${state.selectedId}」，与现有文件合并（其中 ${info.count} 个 mod），同名文件会被覆盖。`
+      : `${info.game} · ${loaderText} · ${info.count} 个文件 · ${humanSize(info.bytes)}。`
+        + '会新建一个独立实例（含自己的 mods 与 config），不影响现有版本。';
     const ok = await confirmDlg({
-      title: `导入「${info.name}」`,
-      desc: `${info.game} · ${loaderText} · ${info.count} 个文件 · ${humanSize(info.bytes)}。`
-        + '会新建一个独立实例（含自己的 mods 与 config），不影响现有版本。',
-      okText: '开始导入',
+      title: head,
+      desc: `${body}${info.note && !raw ? ' （' + info.note + '）' : ''}`,
+      okText: raw ? '解压到该实例' : '开始导入',
+      danger: raw,
     });
     if (!ok) return;
     if (state.install) { toast('已有任务进行中', 'err'); return; }
@@ -1208,11 +1236,15 @@
     state.install = { id: info.name, pct: 0, label: '准备中', detail: '', bytes: 0, speed: 0, lastBytes: 0, lastAt: Date.now() };
     renderQueue(); paintDlList();
     try {
-      const r = await api.modpack.install(info.file);
-      toast(`「${r.name}」导入完成`, 'ok');
+      const r = await api.modpack.install(info.file, raw ? state.selectedId : '');
+      toast(r.raw ? `已解压 ${r.files} 个文件到 ${r.id}` : `「${r.name}」导入完成`, 'ok');
       await refreshVersions();
-      await selectVersion(r.id);
-      goView('versions');
+      if (!r.raw) {
+        await selectVersion(r.id);
+        goView('versions');
+      } else if ($('#view-content').classList.contains('is-active')) {
+        loadContent();
+      }
     } catch (e) {
       toast('导入失败：' + cleanErr(e), 'err');
       pushLog({ level: 'erro', text: `整合包导入失败：${cleanErr(e)}`, time: Date.now() });
