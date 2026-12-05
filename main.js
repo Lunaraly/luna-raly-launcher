@@ -17,6 +17,7 @@ const secure = require('./core/secure');
 const yggdrasil = require('./core/yggdrasil');
 const injector = require('./core/injector');
 const forge = require('./core/forge');
+const neoforge = require('./core/neoforge');
 const fabric = require('./core/fabric');
 const versionRepo = require('./core/version');
 const content = require('./core/content');
@@ -233,7 +234,7 @@ ipcMain.handle('versions:install', async (_e, id) => {
 });
 
 /* ------------------------------ 模组加载器 ------------------------------ */
-const LOADERS = { forge, fabric };
+const LOADERS = { forge, fabric, neoforge };
 
 ipcMain.handle('loaders:list', async (_e, { kind, game }) => {
   const mod = LOADERS[kind];
@@ -345,6 +346,7 @@ ipcMain.handle('shader:status', (_e, { id }) => {
   let reason = '';
   if (loader === 'Fabric') plan = ['iris'];
   else if (loader === 'Forge') plan = ['oculus'];
+  else if (loader === 'NeoForge') reason = 'NeoForge 暂无稳定的光影加载器，建议用 Fabric + Iris';
   else reason = '光影需要 Fabric（Iris）或 Forge（Oculus）作为前置，当前实例是原版';
 
   return { game, loader, plan, reason, hasIris, hasOculus, ready: plan.length > 0 && (hasIris || hasOculus) };

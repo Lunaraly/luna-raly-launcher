@@ -12,7 +12,10 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
   3,600 asset objects are verified and fetched in parallel.
 - **Launch the game** with a bundled Java runtime — no system-wide Java installation required.
   Memory, JVM arguments, window size and game arguments are configurable per instance.
-- **Mod loaders**: install **Forge** or **Fabric** on top of any vanilla version in one click.
+- **Mod loaders**: install **Forge**, **Fabric** or **NeoForge** on top of any vanilla version in one click.
+  NeoForge builds are matched to game versions by prefix (47.x → 1.20.1, 20.4.x → 1.20.4, 21.1.x → 1.21.1, …);
+  note that `maven.neoforged.net` is unreachable from some networks (DNS pollution) — configure a
+  proxy in Settings → 网络 in that case.
   Fabric is resolved purely from `meta.fabricmc.net` profile JSON; Forge runs the official installer
   headless (`--installClient`) and then places the patched client jar into the version slot the
   launcher expects. Both result in a normal version entry that can be launched or removed on its own.

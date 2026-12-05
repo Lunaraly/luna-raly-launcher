@@ -21,6 +21,7 @@ const net = require('./net');
 const installer = require('./install');
 const fabric = require('./fabric');
 const forge = require('./forge');
+const neoforge = require('./neoforge');
 const version = require('./version');
 const { config } = require('./store');
 
@@ -109,7 +110,7 @@ function inspect(file) {
     if (deps['fabric-loader']) { kind = 'fabric'; loaderVer = String(deps['fabric-loader']); }
     else if (deps.forge) { kind = 'forge'; loaderVer = String(deps.forge); }
     else if (deps.quilt) throw new Error('暂不支持 Quilt 整合包');
-    else if (deps.neoforge) throw new Error('暂不支持 NeoForge 整合包');
+    else if (deps.neoforge) { kind = 'neoforge'; loaderVer = String(deps.neoforge); }
 
     const files = (mrIndex.files || []).filter((f) => !(f.env && f.env.client === 'unsupported'));
     return {
@@ -134,7 +135,6 @@ function inspect(file) {
     const primary = list.find((m) => m.primary) || list[0] || {};
     const ld = parseLoaderId(primary.id);
     const kind = ld ? ld.kind : 'vanilla';
-    if (kind === 'neoforge') throw new Error('暂不支持 NeoForge 整合包');
     if (kind === 'quilt') throw new Error('暂不支持 Quilt 整合包');
 
     const overrides = `${cf.overrides || 'overrides'}/`;
@@ -164,7 +164,6 @@ function inspect(file) {
   if (mmc) {
     const parsed = parseComponents(mmc);
     if (!parsed.game) throw new Error('实例清单里没有 Minecraft 版本信息');
-    if (parsed.kind === 'neoforge') throw new Error('暂不支持 NeoForge 整合包');
     const root = names.some((n) => n.startsWith('.minecraft/')) ? '.minecraft/' : '';
     return {
       file,
@@ -238,6 +237,11 @@ async function ensureLoader(game, kind, loaderVer, { onProgress, mirror }) {
     const want = `${game}-forge-${loaderVer}`;
     if (version.exists(want) && fs.existsSync(path.join(dirs.versionDir(want), `${want}.jar`))) return want;
     return (await forge.install(game, loaderVer, { onProgress, mirror })).id;
+  }
+  if (kind === 'neoforge') {
+    const want = `neoforge-${loaderVer}`;
+    if (version.exists(want) && fs.existsSync(path.join(dirs.versionDir(want), `${want}.jar`))) return want;
+    return (await neoforge.install(game, loaderVer, { onProgress, mirror })).id;
   }
   throw new Error(`不支持的加载器：${kind}`);
 }

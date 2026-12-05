@@ -993,3 +993,4 @@ html[data-motion="off"] *::after{
   transition:none !important;
   animation:none !important;
 }
+.inst-ico.neoforge{color:#e0b3d8;border-color:rgba(224,179,216,.28);background:linear-gradient(180deg,rgba(224,179,216,.14),rgba(224,179,216,.03))}

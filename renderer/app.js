@@ -417,6 +417,7 @@
 
   /* ============================ 版本列表 ============================ */
   function loaderBadge(v) {
+    if (v.loader === 'NeoForge') return ['NEO', 'neoforge'];
     if (v.loader === 'Forge') return ['FRG', 'forge'];
     if (v.loader === 'Fabric') return ['FAB', 'fabric'];
     if (v.loader === 'OptiFine') return ['OPT', 'optifine'];
@@ -985,7 +986,9 @@
   }
 
   function loaderName(kind) {
-    return kind === 'forge' ? 'Forge' : 'Fabric';
+    if (kind === 'forge') return 'Forge';
+    if (kind === 'neoforge') return 'NeoForge';
+    return 'Fabric';
   }
 
   function hasLoader(game, kind) {
@@ -1040,6 +1043,7 @@
                 <button class="chip on" data-l="vanilla">原版</button>
                 <button class="chip" data-l="forge">Forge</button>
                 <button class="chip" data-l="fabric">Fabric</button>
+                <button class="chip" data-l="neoforge">NeoForge</button>
               </div>
             </div>
             <div class="glass flat dl-list" id="dlList" style="padding:4px"></div>
@@ -1147,7 +1151,7 @@
     try {
       builds = await api.versions.loaders(kind, game);
     } catch (e) {
-      listEl.innerHTML = `<div class="pick-error">${esc(cleanErr(e))}</div>`;
+      listEl.innerHTML = `<div class="pick-error">${esc(cleanErr(e).replace(/^Error:\s*/i, ''))}</div>`;
       return;
     }
     if (!builds || !builds.length) {

@@ -234,6 +234,7 @@ function listLocal() {
 
 function detectLoader(json) {
   const libs = (json.libraries || []).map((l) => l.name || '').join(' ');
+  if (/net\.neoforged:neoforge/.test(libs)) return 'NeoForge';
   if (/net\.minecraftforge:forge/.test(libs)) return 'Forge';
   if (/net\.fabricmc:fabric-loader/.test(libs)) return 'Fabric';
   if (/optifine/i.test(libs)) return 'OptiFine';
