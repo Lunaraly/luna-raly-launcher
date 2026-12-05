@@ -4,3 +4,9 @@ game/
 runtime/
 shot-*.png
 dist/
+vendor/
+runtime-tmp/
+build-sfx/work/
+
+build-sfx/*.spec
+build-sfx/lrl-bootstrap.exe

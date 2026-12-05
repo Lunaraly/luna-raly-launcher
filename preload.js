@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('lrl', {
     max: () => ipcRenderer.send('win:max'),
     close: () => ipcRenderer.send('win:close'),
     onState: (cb) => sub('win:state', cb),
+    getBounds: () => ipcRenderer.invoke('win:getBounds'),
+    setBounds: (rect) => ipcRenderer.invoke('win:setBounds', rect),
   },
   versions: {
     list: () => ipcRenderer.invoke('versions:list'),

@@ -68,13 +68,38 @@ npm install
 npm run dist     # → dist/LunaRalyLauncher-<version>-win64.zip
 ```
 
-The zip is fully portable: extract anywhere and run. `game/`, `runtime/` and `.lrl/` are created
+The zip is fully portable: extract anywhere and run. `game/` and `.lrl/` are created
 next to the executable on first launch — nothing is written to %APPDATA%. Two notes:
 
-- The bundled **Java runtime is not included** in the zip (it is 150 MB); install a game version and
-  the launcher will look for a system JRE, or drop one into `runtime/`.
+- **JRE 8 and JRE 21 are bundled** inside the zip (`runtime/jre-8`, `runtime/jre-21`, Temurin builds
+  via the Adoptium project). Old versions (≤ 1.16.5) run on the bundled JRE 8, everything from 1.17
+  on runs on the bundled JRE 21 — no Java installation or first-run download needed at all.
+  A system JRE or a self-dropped `runtime/` entry still takes precedence when configured.
 - If your network cannot reach GitHub, set `ELECTRON_BUILDER_BINARIES_MIRROR` to a mirror (for
   example `https://npmmirror.com/mirrors/electron-builder-binaries/`) before running `npm run dist`.
+
+### Single-file build
+
+A one-exe variant can be produced on top of the zip: a small PyInstaller bootstrapper (`build-sfx/`)
+carries the whole zip appended to itself.
+
+```bash
+pip install pyinstaller
+python -m PyInstaller --onefile --noconsole --name lrl-bootstrap build-sfx/bootstrap.py \
+    --distpath build-sfx/dist --workpath build-sfx/work --specpath build-sfx
+python build-sfx/compose_sfx.py build-sfx/dist/lrl-bootstrap.exe \
+    dist/LunaRalyLauncher-<version>-win64.zip dist/LunaRalyLauncher-<version>-win64-single.exe <version>
+```
+
+The embedded version is compared against `app/.lrl/sfx-version` on every launch:
+when you ship an updated exe, the files in `app/` are re-extracted automatically
+(user data inside `app/.lrl/` survives updates).
+
+First double-click extracts everything to an `app/` folder next to the exe (about ten seconds for
+the ~195 MB build), every later double-click starts instantly. Deleting the exe and the `app/`
+folder removes every trace. Two caveats: the exe is unsigned, so SmartScreen / antivirus may warn
+on first run; and if the exe is moved elsewhere without its `app/` folder, the files are extracted
+again at the new location.
 
 ## Portable by design
 
@@ -83,7 +108,7 @@ Everything lives next to the executable:
 ```
 <launcher>/
   game/          versions, libraries, assets, per-instance folders
-  runtime/       bundled JRE (optional)
+  runtime/       bundled JRE 8 + JRE 21 (shipped in the zip, replaceable)
   .lrl/          config.json, accounts.json (DPAPI-encrypted tokens), logs
 ```
 

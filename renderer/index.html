@@ -42,13 +42,13 @@
 <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/><path d="M12 3.6c2.2 2.4 3.3 5.4 3.3 8.4S14.2 18 12 20.4c-2.2-2.4-3.3-5.4-3.3-8.4S9.8 6 12 3.6Z" opacity=".55"/></symbol>
 </defs></svg>
 
+<div class="stage">
+<div class="app" id="app">
+
 <div class="wallpaper" aria-hidden="true">
   <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
   <span class="grid-tex"></span>
 </div>
-
-<div class="stage">
-<div class="app" id="app">
 
   <!-- ================= titlebar ================= -->
   <header class="titlebar">
@@ -456,6 +456,16 @@
 
 </div>
 </div>
+
+<!-- 透明窗口边缘拖拽热区（Electron 透明窗口无系统 resize，需自绘） -->
+<div class="rz rz-n" data-edge="n"></div>
+<div class="rz rz-s" data-edge="s"></div>
+<div class="rz rz-e" data-edge="e"></div>
+<div class="rz rz-w" data-edge="w"></div>
+<div class="rz rz-ne" data-edge="ne"></div>
+<div class="rz rz-nw" data-edge="nw"></div>
+<div class="rz rz-se" data-edge="se"></div>
+<div class="rz rz-sw" data-edge="sw"></div>
 
 <script src="app.js"></script>
 </body>

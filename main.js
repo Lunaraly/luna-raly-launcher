@@ -93,8 +93,9 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     frame: false,
+    transparent: true,
+    hasShadow: false,
     show: false,
-    backgroundColor: '#0b1119',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -116,6 +117,17 @@ function createWindow() {
   win.on('close', () => { clearTimeout(boundsTimer); saveBounds(); });
   win.on('maximize', () => send('win:state', { maximized: true }));
   win.on('unmaximize', () => send('win:state', { maximized: false }));
+  ipcMain.handle('win:getBounds', () => (win ? win.getBounds() : null));
+  ipcMain.handle('win:setBounds', (_e, rect) => {
+    if (!win || !rect || typeof rect !== 'object') return false;
+    const b = {};
+    for (const k of ['x', 'y', 'width', 'height']) {
+      const v = Number(rect[k]);
+      if (Number.isFinite(v)) b[k] = Math.round(v);
+    }
+    win.setBounds(b);
+    return true;
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -156,6 +168,7 @@ ipcMain.handle('app:info', async () => {
     totalMem: Math.round(require('node:os').totalmem() / 1048576),
     packaged: app.isPackaged,
     java: jre ? { ...jre } : null,
+    javas: java.candidates().map((x) => java.inspect(x)).filter(Boolean),
     config: cfg,
   };
 });

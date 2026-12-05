@@ -65,7 +65,7 @@ body{
   margin:0; overflow:hidden;
   font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
   font-size:13px; color:var(--txt1);
-  background:var(--bg0);
+  background:transparent;
   -webkit-font-smoothing:antialiased;
   text-rendering:optimizeLegibility;
 }
@@ -78,8 +78,8 @@ button{cursor:pointer;border:0;background:none}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.2);background-clip:padding-box}
 html[data-theme="light"] ::-webkit-scrollbar-thumb{background:rgba(30,52,76,.16);background-clip:padding-box}
 
-/* ============ desktop wallpaper ============ */
-.wallpaper{position:fixed;inset:0;overflow:hidden;
+/* ============ desktop wallpaper（随玻璃壳裁剪） ============ */
+.wallpaper{position:absolute;inset:0;z-index:-1;overflow:hidden;
   background:
     radial-gradient(1100px 760px at 18% 4%, var(--bg1), transparent 68%),
     radial-gradient(900px 720px at 88% 92%, var(--bg2), transparent 66%),
@@ -95,16 +95,14 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb{background:rgba(30,52,76,.16)
   background-size:4px 4px;color:#fff;pointer-events:none}
 html[data-theme="light"] .grid-tex{color:#12293f}
 
-.stage{position:relative;height:100%;display:grid;place-items:center;padding:22px}
+.stage{position:relative;height:100%;display:grid;place-items:stretch;padding:0}
 
 /* ============ window ============ */
 .app{
-  position:relative; width:min(1380px,100%); height:min(846px,100%);
+  position:relative; width:100%; height:100%;
   display:grid; grid-template-rows:42px 1fr 30px;
   border-radius:var(--r-xl); overflow:hidden;
   background:linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.012));
-  backdrop-filter:blur(42px) saturate(150%);
-  -webkit-backdrop-filter:blur(42px) saturate(150%);
   box-shadow:var(--shadow-win);
   border:1px solid var(--brd);
   isolation:isolate;
@@ -112,6 +110,21 @@ html[data-theme="light"] .grid-tex{color:#12293f}
 html[data-theme="light"] .app{background:linear-gradient(180deg, rgba(255,255,255,.62), rgba(255,255,255,.34))}
 .app::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
   background:radial-gradient(120% 90% at 50% -20%, rgba(255,255,255,.1), transparent 60%)}
+
+/* 最大化：去掉圆角 */
+body.maximized .app{border-radius:0}
+
+/* 透明窗口边缘拖拽热区 */
+.rz{position:fixed;z-index:900;touch-action:none}
+.rz-n{top:0;left:14px;right:14px;height:6px;cursor:ns-resize}
+.rz-s{bottom:0;left:14px;right:14px;height:6px;cursor:ns-resize}
+.rz-e{right:0;top:14px;bottom:14px;width:6px;cursor:ew-resize}
+.rz-w{left:0;top:14px;bottom:14px;width:6px;cursor:ew-resize}
+.rz-ne{top:0;right:0;width:16px;height:16px;cursor:nesw-resize}
+.rz-nw{top:0;left:0;width:16px;height:16px;cursor:nwse-resize}
+.rz-se{bottom:0;right:0;width:16px;height:16px;cursor:nwse-resize}
+.rz-sw{bottom:0;left:0;width:16px;height:16px;cursor:nesw-resize}
+body.maximized .rz{display:none}
 
 /* ============ glass primitive ============ */
 .glass{

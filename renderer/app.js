@@ -1437,11 +1437,12 @@
 
         <div class="glass set-card">
           <h3>${icon('code')}Java 与运行环境</h3>
-          ${selectRow('运行时', j ? `已检测到 JRE ${j.version}` : '未检测到 Java，请指定路径', 'javaPath', [
+          ${(state.info.javas || (j ? [j] : [])).length ? (state.info.javas || [j]).map((x) => `<div class="foot-note" style="margin:6px 0">• JRE ${x.version}（${x.bundled ? '内置' : '系统'}）</div>`).join('') : ''}
+          ${selectRow('启动用 Java', j ? `已检测到 JRE ${j.version}` : '未检测到 Java，请指定路径', 'javaPath', [
             { v: '', t: '自动检测' }, ...(j ? [{ v: j.path, t: `JRE ${j.version}` }] : []), { v: '__pick', t: '选择 java.exe…' },
           ], c.javaPath)}
           ${inputRow('全局 JVM 参数', '追加到所有实例的启动命令', 'jvmArgs', c.jvmArgs, '-XX:+UseG1GC')}
-          <div class="foot-note">运行时查找顺序：设置指定 → runtime 目录 → JAVA_HOME → PATH。把 JRE 放进 runtime 后会自动识别为内置运行时。</div>
+          <div class="foot-note">运行时查找顺序：设置指定 → runtime 目录 → JAVA_HOME → PATH。安装包已内置 JRE 8 / 21，老版本与新版游戏均无需额外安装 Java。</div>
         </div>
 
         <div class="glass set-card">
@@ -1684,6 +1685,45 @@
     if (btns[2]) btns[2].onclick = () => api.win.close();
     api.win.onState(({ maximized }) => {
       if (btns[1]) btns[1].title = maximized ? '还原' : '最大化';
+      document.body.classList.toggle('maximized', maximized);
+    });
+  }
+
+  /* 透明窗口没有系统 resize，用边缘热区自绘拖拽调整窗口大小 */
+  function bindResize() {
+    const MINW = 960, MINH = 640;
+    let maximized = false;
+    api.win.onState((s) => { maximized = s.maximized; });
+    $$('.rz').forEach((el) => {
+      const edge = el.dataset.edge;
+      el.addEventListener('pointerdown', (e) => {
+        if (maximized || e.button !== 0) return;
+        e.preventDefault();
+        try { el.setPointerCapture(e.pointerId); } catch { /* 合成事件无真实 pointerId */ }
+        const p0 = { x: e.screenX, y: e.screenY };
+        let b0 = null;
+        Promise.resolve(api.win.getBounds()).then((b) => {
+          b0 = b || null;
+        });
+        const onMove = (ev) => {
+          if (!b0) return;
+          const dx = ev.screenX - p0.x, dy = ev.screenY - p0.y;
+          let { x, y, width: w, height: h } = b0;
+          if (edge.includes('e')) w = Math.max(MINW, b0.width + dx);
+          if (edge.includes('s')) h = Math.max(MINH, b0.height + dy);
+          if (edge.includes('w')) { w = Math.max(MINW, b0.width - dx); x = b0.x + (b0.width - w); }
+          if (edge.includes('n')) { h = Math.max(MINH, b0.height - dy); y = b0.y + (b0.height - h); }
+          api.win.setBounds({ x, y, width: w, height: h });
+        };
+        const onUp = () => {
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+        };
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      });
     });
   }
 
@@ -1811,7 +1851,7 @@
       state.instanceJava = '';
       state.instanceWindow = { w: 1280, h: 720 };
 
-      bindWindow(); bindNav(); bindLogs();
+      bindWindow(); bindResize(); bindNav(); bindLogs();
       renderAccountChip();
       renderAccounts();
       renderSettings();
