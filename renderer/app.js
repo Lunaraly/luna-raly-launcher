@@ -1089,6 +1089,7 @@
     if (!q) return;
     const inst = state.install;
     if (!inst) {
+      $('#sbDown').textContent = '0 KB/s';
       q.innerHTML = `<h3>安装队列 <span class="cnt">空闲</span></h3>
         <div class="empty-pane" style="padding:16px 8px">${icon('download', 'ico ico-lg')}<div>没有正在进行的任务</div></div>
         <div class="empty-q">安装完成后自动写入 .\\game\\versions，并按清单校验依赖。</div>
@@ -1176,6 +1177,45 @@
     } catch (e) {
       toast('安装失败：' + cleanErr(e), 'err');
       pushLog({ level: 'erro', text: `安装 ${name} 失败: ` + cleanErr(e), time: Date.now() });
+    } finally {
+      state.install = null;
+      renderQueue(); paintDlList();
+    }
+  }
+
+  async function importModpack() {
+    let info;
+    try {
+      info = await api.modpack.pick();
+    } catch (e) {
+      toast('读取整合包失败：' + cleanErr(e), 'err');
+      return;
+    }
+    if (!info || info.canceled) return;
+
+    const loaderText = info.kind === 'vanilla'
+      ? '原版'
+      : `${info.kind === 'fabric' ? 'Fabric' : 'Forge'} ${info.loaderVer}`;
+    const ok = await confirmDlg({
+      title: `导入「${info.name}」`,
+      desc: `${info.game} · ${loaderText} · ${info.count} 个文件 · ${humanSize(info.bytes)}。`
+        + '会新建一个独立实例（含自己的 mods 与 config），不影响现有版本。',
+      okText: '开始导入',
+    });
+    if (!ok) return;
+    if (state.install) { toast('已有任务进行中', 'err'); return; }
+
+    state.install = { id: info.name, pct: 0, label: '准备中', detail: '', bytes: 0, speed: 0, lastBytes: 0, lastAt: Date.now() };
+    renderQueue(); paintDlList();
+    try {
+      const r = await api.modpack.install(info.file);
+      toast(`「${r.name}」导入完成`, 'ok');
+      await refreshVersions();
+      await selectVersion(r.id);
+      goView('versions');
+    } catch (e) {
+      toast('导入失败：' + cleanErr(e), 'err');
+      pushLog({ level: 'erro', text: `整合包导入失败：${cleanErr(e)}`, time: Date.now() });
     } finally {
       state.install = null;
       renderQueue(); paintDlList();
@@ -1525,6 +1565,8 @@
     };
     $('#addAccount').onclick = addAccount;
     bindContent();
+    const imp = $('#importPack');
+    if (imp) imp.onclick = importModpack;
     const ni = $('#newInst');
     if (ni) ni.onclick = () => goView('download');
     $('#failLink').onclick = () => goView('logs');

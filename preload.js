@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('lrl', {
     worlds: (id) => ipcRenderer.invoke('content:worlds', { id }),
     openDir: (id, kind, world) => ipcRenderer.invoke('content:openDir', { id, kind, world }),
   },
+  modpack: {
+    pick: () => ipcRenderer.invoke('modpack:pick'),
+    install: (file) => ipcRenderer.invoke('modpack:install', { file }),
+  },
   shader: {
     status: (id) => ipcRenderer.invoke('shader:status', { id }),
     install: (id, slugs) => ipcRenderer.invoke('shader:install', { id, slugs }),

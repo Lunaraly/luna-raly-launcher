@@ -19,6 +19,7 @@ const fabric = require('./core/fabric');
 const versionRepo = require('./core/version');
 const content = require('./core/content');
 const modrinth = require('./core/modrinth');
+const modpack = require('./core/modpack');
 const crypto = require('node:crypto');
 
 // 便携模式：数据目录始终跟随可执行文件
@@ -209,6 +210,34 @@ ipcMain.handle('loaders:install', async (_e, { kind, game, ver }) => {
     onProgress: (p) => send('install:progress', { id: tag, stage: p.stage || 'loader', label: p.label || '安装加载器', pct: p.pct || 0, detail: p.detail || '', force: p.force }),
   });
   return result;
+});
+
+/* ------------------------------ 整合包 ------------------------------ */
+ipcMain.handle('modpack:pick', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: '选择 Modrinth 整合包',
+    properties: ['openFile'],
+    filters: [{ name: 'Modrinth 整合包', extensions: ['mrpack', 'zip'] }],
+  });
+  if (res.canceled || !res.filePaths || !res.filePaths.length) return { canceled: true };
+  const file = res.filePaths[0];
+  const info = modpack.inspect(file);
+  return { canceled: false, ...info };
+});
+
+ipcMain.handle('modpack:install', async (_e, { file }) => {
+  const cfg = store.config();
+  const r = await modpack.install(file, {
+    mirror: cfg.mirror,
+    concurrency: cfg.concurrency,
+    onProgress: (p) => send('install:progress', { id: 'modpack', ...p }),
+  });
+  send('launch:log', {
+    level: 'info',
+    text: `导入整合包「${r.name}」：${r.files} 个文件、${r.overrides} 个覆盖文件，版本 ${r.game}`,
+    time: Date.now(),
+  });
+  return r;
 });
 
 /* ------------------------------ 实例内容 ------------------------------ */

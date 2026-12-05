@@ -200,11 +200,13 @@ function listLocal() {
       const packs = countIn('resourcepacks');
       const saves = (() => { try { return fs.readdirSync(path.join(dirs.instance(id), 'saves'), { withFileTypes: true }).filter((d) => d.isDirectory()).length; } catch { return 0; } })();
       let baseVersion = json.inheritsFrom || null;
+      let loaderJson = json;
       let javaVersion = json.javaVersion && json.javaVersion.majorVersion;
       let assetIndex = json.assetIndex && json.assetIndex.id;
       let mainClass = json.mainClass;
       if (baseVersion) {
         try {
+          loaderJson = version.resolve(id).json;
           const sm = version.summary(id);
           javaVersion = javaVersion || sm.javaVersion;
           assetIndex = assetIndex || sm.assetIndex;
@@ -223,7 +225,7 @@ function listLocal() {
         mods, packs, saves,
         size: 0,
         installedAt: fs.statSync(jf).mtimeMs,
-        loader: detectLoader(json),
+        loader: detectLoader(loaderJson),
       });
     } catch { /* 跳过损坏的版本 */ }
   }

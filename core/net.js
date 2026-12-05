@@ -51,8 +51,7 @@ function needDownload(dest, size) {
   }
 }
 
-async function download(url, dest, { size, onBytes } = {}) {
-  if (!needDownload(dest, size)) return { skipped: true, bytes: 0 };
+async function downloadOnce(url, dest, { size, onBytes } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = dest + '.part';
   await new Promise((resolve, reject) => {
@@ -83,6 +82,26 @@ async function download(url, dest, { size, onBytes } = {}) {
   });
   fs.renameSync(tmp, dest);
   return { skipped: false, bytes: fs.statSync(dest).size };
+}
+
+/**
+ * 下载入口：对网络类失败重试。
+ * 4xx 属于确定性错误（文件不存在/无权限），直接抛出，避免无意义的等待。
+ */
+async function download(url, dest, { size, onBytes, retries = 2 } = {}) {
+  if (!needDownload(dest, size)) return { skipped: true, bytes: 0 };
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await downloadOnce(url, dest, { size, onBytes });
+    } catch (e) {
+      lastErr = e;
+      try { fs.unlinkSync(dest + '.part'); } catch { /* 没有残留就算了 */ }
+      if (/^HTTP 4/.test(e.message) || /too many redirects/.test(e.message)) break;
+      if (attempt < retries) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 /** 固定并发的任务池 */
