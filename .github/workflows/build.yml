@@ -1,0 +1,68 @@
+name: build
+
+# 推送 v* 标签时自动构建并附加到 Release；也可手动触发
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # vendor/runtime 不入库（~240MB），构建时现场拉取 Temurin JRE
+      - name: Fetch bundled JREs (Temurin 21 + 8)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vendor/runtime | Out-Null
+          Invoke-WebRequest "https://mirrors.tuna.tsinghua.edu.cn/Adoptium/21/jre/x64/windows/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip" -OutFile jre21.zip
+          Invoke-WebRequest "https://mirrors.tuna.tsinghua.edu.cn/Adoptium/8/jre/x64/windows/OpenJDK8U-jre_x64_windows_hotspot_8u514b01.zip" -OutFile jre8.zip
+          Expand-Archive jre21.zip -DestinationPath tmp21
+          Expand-Archive jre8.zip -DestinationPath tmp8
+          Move-Item tmp21/jdk-21* vendor/runtime/jre-21
+          Move-Item tmp8/jdk8u* vendor/runtime/jre-8
+          Remove-Item jre21.zip, jre8.zip, tmp21, tmp8 -Recurse -Force
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 单文件版的引导器（PyInstaller 现场编译）
+      - name: Build single-file bootstrapper
+        run: |
+          pip install pyinstaller
+          python -m PyInstaller --onefile --noconsole --name lrl-bootstrap build-sfx/bootstrap.py --distpath build-sfx/dist --workpath build-sfx/work --specpath build-sfx
+
+      - name: Build portable zip (electron-builder)
+        run: npx electron-builder --win zip --publish never
+
+      - name: Compose single-file exe
+        shell: pwsh
+        run: |
+          $ver = (Get-Content package.json | ConvertFrom-Json).version
+          python build-sfx/compose_sfx.py build-sfx/dist/lrl-bootstrap.exe "dist/LunaRalyLauncher-$ver-win64.zip" "dist/LunaRalyLauncher-$ver-win64-single.exe" $ver
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/LunaRalyLauncher-*
+          if-no-files-found: error
+
+      # 标签构建：自动附加到同名 Release（已存在则追加资产）
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/LunaRalyLauncher-*-win64.zip
+            dist/LunaRalyLauncher-*-win64-single.exe

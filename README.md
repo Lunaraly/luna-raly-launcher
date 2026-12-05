@@ -68,6 +68,9 @@ npm install
 npm run dist     # → dist/LunaRalyLauncher-<version>-win64.zip
 ```
 
+Pushing a `v*` tag (or running the workflow manually) triggers a GitHub Actions build
+that attaches the zip and the single-file exe to the matching Release automatically.
+
 The zip is fully portable: extract anywhere and run. `game/` and `.lrl/` are created
 next to the executable on first launch — nothing is written to %APPDATA%. Two notes:
 
