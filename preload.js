@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('lrl', {
     list: () => ipcRenderer.invoke('versions:list'),
     install: (id) => ipcRenderer.invoke('versions:install', id),
     remove: (id) => ipcRenderer.invoke('versions:remove', id),
+    clone: (id, newId) => ipcRenderer.invoke('versions:clone', { id, newId }),
+    rename: (id, newId) => ipcRenderer.invoke('versions:rename', { id, newId }),
     manifest: () => ipcRenderer.invoke('manifest:list'),
     onInstall: (cb) => sub('install:progress', cb),
     loaders: (kind, game) => ipcRenderer.invoke('loaders:list', { kind, game }),

@@ -35,6 +35,9 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
 - **Shader support in one click**: the shader tab detects whether the instance can run shaders and
   offers to install **Iris** (Fabric) or **Oculus** (Forge) from Modrinth, resolving required
   dependencies automatically — Iris pulls Sodium, so nothing is hard-coded.
+- **Instance management**: rename an instance (version directory, JSON, and every child that inherits
+  from it are updated together) or duplicate one — the copy is a new version that inherits the
+  original, so mods and config are duplicated but the client jar is not.
 - **Isolated instances**: each version gets its own `mods` / `saves` / `config` folder, so mods never
   leak between versions.
 - **Live log view** that parses the log4j event stream emitted by `client-1.12.xml`

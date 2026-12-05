@@ -11,6 +11,7 @@ const launcher = require('./core/launch');
 const java = require('./core/java');
 const mojang = require('./core/mojang');
 const net = require('./core/net');
+const instanceOps = require('./core/instance');
 const auth = require('./core/auth');
 const secure = require('./core/secure');
 const yggdrasil = require('./core/yggdrasil');
@@ -212,6 +213,13 @@ ipcMain.handle('versions:remove', async (_e, id) => {
 ipcMain.handle('manifest:list', async () => {
   const m = await mojang.manifest();
   return m.versions.map((v) => ({ id: v.id, type: v.type, releaseTime: v.releaseTime }));
+});
+
+ipcMain.handle('versions:clone', (_e, { id, newId }) => instanceOps.clone(id, newId));
+
+ipcMain.handle('versions:rename', (_e, { id, newId }) => {
+  if (child) throw new Error('游戏运行中，先结束游戏再重命名');
+  return instanceOps.rename(id, newId);
 });
 
 ipcMain.handle('versions:install', async (_e, id) => {

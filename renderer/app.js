@@ -1254,6 +1254,40 @@
     }
   }
 
+  async function cloneInstance(v) {
+    const name = await ask({
+      title: '复制实例',
+      desc: '把版本与实例目录一起复制一份（mods / config / 存档），日志与截图不复制。新实例继承该版本，不额外占用客户端 jar。',
+      value: `${v.id}-copy`,
+    });
+    if (!name) return;
+    try {
+      const r = await api.versions.clone(v.id, name);
+      toast(`已复制为 ${r.id}（${r.files} 个文件）`, 'ok');
+      await refreshVersions();
+      await selectVersion(r.id);
+    } catch (e) {
+      toast('复制失败：' + cleanErr(e), 'err');
+    }
+  }
+
+  async function renameInstance(v) {
+    const name = await ask({
+      title: '重命名实例',
+      desc: '版本目录、实例目录与所有引用该版本的子实例会一起更新。名称只能用字母、数字、点、下划线、短横线和中文。',
+      value: v.id,
+    });
+    if (!name || name === v.id) return;
+    try {
+      const r = await api.versions.rename(v.id, name);
+      toast(r.children.length ? `已重命名为 ${r.id}，同步更新 ${r.children.length} 个子实例` : `已重命名为 ${r.id}`, 'ok');
+      await refreshVersions();
+      await selectVersion(r.id);
+    } catch (e) {
+      toast('重命名失败：' + cleanErr(e), 'err');
+    }
+  }
+
   async function installVersion(id) {
     if (state.install) { toast('已有安装任务进行中', 'err'); return; }
     state.install = { id, pct: 0, label: '准备中', detail: '', bytes: 0, speed: 0, lastBytes: 0, lastAt: Date.now() };
@@ -1621,6 +1655,9 @@
       openMenu($('#moreBtn'), [
         { label: '打开实例目录', onClick: () => api.fs.open(v.gameDir) },
         { label: '复制版本号', onClick: () => { navigator.clipboard.writeText(v.id); toast('已复制'); } },
+        { sep: true },
+        { label: '复制实例', onClick: () => cloneInstance(v) },
+        { label: '重命名', onClick: () => renameInstance(v) },
         { sep: true },
         { label: '删除该实例', danger: true, onClick: async () => {
           const yes = await confirmDlg({
