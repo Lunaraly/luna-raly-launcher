@@ -17,6 +17,7 @@ const injector = require('./core/injector');
 const forge = require('./core/forge');
 const fabric = require('./core/fabric');
 const versionRepo = require('./core/version');
+const content = require('./core/content');
 const crypto = require('node:crypto');
 
 // 便携模式：数据目录始终跟随可执行文件
@@ -207,6 +208,37 @@ ipcMain.handle('loaders:install', async (_e, { kind, game, ver }) => {
     onProgress: (p) => send('install:progress', { id: tag, stage: p.stage || 'loader', label: p.label || '安装加载器', pct: p.pct || 0, detail: p.detail || '', force: p.force }),
   });
   return result;
+});
+
+/* ------------------------------ 实例内容 ------------------------------ */
+ipcMain.handle('content:list', (_e, { id, kind, world }) => content.list(id, kind, { world }));
+ipcMain.handle('content:toggle', (_e, { id, kind, file, world }) => content.toggle(id, kind, file, { world }));
+ipcMain.handle('content:remove', (_e, { id, kind, file, world }) => content.remove(id, kind, file, { world }));
+ipcMain.handle('content:worlds', (_e, { id }) => content.worlds(id));
+
+ipcMain.handle('content:openDir', async (_e, { id, kind, world }) => {
+  const dir = content.dirFor(id, kind, world);
+  fs.mkdirSync(dir, { recursive: true });
+  await shell.openPath(dir);
+  return dir;
+});
+
+ipcMain.handle('content:installPaths', (_e, { id, kind, world, paths }) => {
+  const list = (paths || []).filter((x) => typeof x === 'string' && x);
+  if (!list.length) return { added: [] };
+  return { added: content.install(id, kind, list, { world }) };
+});
+
+ipcMain.handle('content:install', async (_e, { id, kind, world }) => {
+  const label = (content.KINDS[kind] && content.KINDS[kind].label) || '内容';
+  const res = await dialog.showOpenDialog(win, {
+    title: `选择要安装的${label}文件`,
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: `${label}文件`, extensions: content.accepts(kind) }],
+  });
+  if (res.canceled || !res.filePaths || !res.filePaths.length) return { canceled: true, added: [] };
+  const added = content.install(id, kind, res.filePaths, { world });
+  return { canceled: false, added };
 });
 
 /* ------------------------------ 账号 ------------------------------ */

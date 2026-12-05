@@ -14,13 +14,14 @@
   const state = {
     info: null, config: null, accounts: { list: [], current: '' },
     versions: [], selectedId: '', manifest: null, manifestType: 'release', loader: 'vanilla',
+    content: { kind: 'mods', world: '', items: [], dir: '', worldList: [] },
     running: false, launching: false, install: null, installSpeed: 0,
     logs: [], logFilter: 'all', logQuery: '',
     filter: { q: '', kind: 'all' }, runStart: 0, runTimer: null, speedTimer: null,
   };
 
   const VIEW_CRUMB = {
-    accounts: '账号', versions: '版本列表', download: '下载', settings: '设置', logs: '日志',
+    accounts: '账号', versions: '版本列表', content: '内容', download: '下载', settings: '设置', logs: '日志',
   };
 
   /* ============================ 基础组件 ============================ */
@@ -108,6 +109,7 @@
     $('#crumb').textContent = VIEW_CRUMB[v] || '';
     if (v === 'download' && !state.manifest) loadManifest();
     if (v === 'logs') renderLogs();
+    if (v === 'content') loadContent();
   }
 
   /* ============================ 账号 ============================ */
@@ -469,6 +471,7 @@
     state.config.lastVersion = id;
     api.config.set({ lastVersion: id });
     renderDetail(v);
+    if ($('#view-content').classList.contains('is-active')) loadContent();
   }
 
   function renderDetail(v) {
@@ -640,6 +643,274 @@
           : s.code == null ? '游戏异常退出（无退出码）' : `游戏异常退出（代码 ${s.code}）`;
         toast(why, 'err');
       }
+    }
+  }
+
+  /* ============================ 内容管理 ============================ */
+  const CONTENT_KIND = {
+    mods: { label: '模组', icon: 'puzzle', exts: ['.jar', '.zip'] },
+    resourcepacks: { label: '资源包', icon: 'image', exts: ['.zip', '.jar'] },
+    shaderpacks: { label: '光影', icon: 'sun', exts: ['.zip'] },
+    datapacks: { label: '数据包', icon: 'grid', exts: ['.zip'] },
+  };
+
+  function humanSize(n) {
+    if (!n) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function confirmDlg({ title, desc, okText = '确定', danger = false }) {
+    return new Promise((resolve) => {
+      const mask = document.createElement('div');
+      mask.className = 'dlg-mask';
+      mask.innerHTML = `
+        <div class="dlg">
+          <h4>${esc(title)}</h4>
+          <p>${esc(desc)}</p>
+          <div class="acts">
+            <button class="btn ghost" data-x="cancel">取消</button>
+            <button class="btn ${danger ? 'danger' : 'accent'}" data-x="ok">${esc(okText)}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(mask);
+      const done = (v) => { mask.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      mask.addEventListener('click', (e) => {
+        if (e.target === mask || e.target.dataset.x === 'cancel') done(false);
+        if (e.target.dataset.x === 'ok') done(true);
+      });
+      document.addEventListener('keydown', onKey);
+    });
+  }
+
+  function contentWorldArg() {
+    return state.content.kind === 'datapacks' ? state.content.world : undefined;
+  }
+
+  function renderWorldChips(list) {
+    const box = $('#contentWorlds');
+    if (!box) return;
+    state.content.worldList = list || [];
+    if (!list) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = '';
+    if (!list.length) { box.innerHTML = '<span class="cw-empty">没有存档</span>'; return; }
+    box.innerHTML = list.map((w) => `<button class="chip ${w.name === state.content.world ? 'on' : ''}" data-world="${esc(w.name)}">${
+      esc(w.name)}${w.packs ? `<b class="cw-n">${w.packs}</b>` : ''}</button>`).join('');
+    $$('#contentWorlds .chip').forEach((c) => {
+      c.onclick = () => {
+        state.content.world = c.dataset.world;
+        loadContent();
+      };
+    });
+  }
+
+  function contentEmpty(title, desc, iconId) {
+    const ic = iconId || (CONTENT_KIND[state.content.kind] || {}).icon || 'puzzle';
+    return `<div class="empty-pane">${icon(ic, 'ico ico-lg')}<div style="color:var(--txt2);font-size:12.5px">${esc(title)}</div><div>${esc(desc)}</div></div>`;
+  }
+
+  function contentFoot() {
+    const full = state.content.dir || '';
+    const short = full.length > 52 ? '…' + full.slice(-51) : full;
+    return `<div class="ct-foot" title="${esc(full)}">
+      <span class="ct-path">${esc(short)}</span>
+      <span class="ct-hint">可把文件直接拖进这里安装</span>
+    </div>`;
+  }
+
+  async function loadContent() {
+    const root = $('#contentList');
+    if (!root) return;
+    const kind = state.content.kind;
+    $$('#contentTabs .chip').forEach((c) => c.classList.toggle('on', c.dataset.kind === kind));
+
+    if (!state.selectedId) {
+      root.innerHTML = `<div class="ct-scroll">${contentEmpty('还没有选择实例', '先在版本列表里选一个实例，再回来管理它的内容')}</div>`;
+      $('#contentTarget').textContent = '—';
+      renderWorldChips(null);
+      return;
+    }
+    $('#contentTarget').textContent = `${state.selectedId} · ${CONTENT_KIND[kind].label}`;
+
+    if (kind === 'datapacks') {
+      const worlds = await api.content.worlds(state.selectedId).catch(() => []);
+      if (!worlds.some((w) => w.name === state.content.world)) {
+        state.content.world = (worlds[0] && worlds[0].name) || '';
+      }
+      renderWorldChips(worlds);
+      if (!worlds.length) {
+        root.innerHTML = `<div class="ct-scroll">${contentEmpty('这个实例还没有存档', '数据包是放在存档里的，先在游戏中创建一个世界', 'grid')}</div>`;
+        return;
+      }
+    } else {
+      renderWorldChips(null);
+    }
+
+    root.innerHTML = '<div class="ct-scroll"><div class="empty-pane">读取中…</div></div>';
+    try {
+      const res = await api.content.list(state.selectedId, kind, contentWorldArg());
+      state.content.items = res.items || [];
+      state.content.dir = res.dir || '';
+      renderContentList();
+    } catch (e) {
+      root.innerHTML = `<div class="ct-scroll">${contentEmpty('读取失败', cleanErr(e))}</div>`;
+    }
+  }
+
+  function renderContentList() {
+    const root = $('#contentList');
+    const { items, kind } = state.content;
+    if (!items.length) {
+      const hint = kind === 'mods' ? '装好 Forge 或 Fabric 之后，把 mod 的 .jar 放进来就会在启动时加载'
+        : kind === 'resourcepacks' ? '放入 .zip 后，可在游戏内的「选项 → 资源包」里启用'
+          : kind === 'shaderpacks' ? '光影需要 Iris 或 OptiFine 才生效，先装好加载器再放进来'
+            : '数据包只在当前存档生效，放入 .zip 后在存档里自动加载';
+      root.innerHTML = `<div class="ct-scroll">${contentEmpty('这里还是空的', hint)}</div>` + contentFoot();
+      return;
+    }
+    const on = items.filter((x) => x.enabled).length;
+    const body = `<div class="ct-sum">${items.length} 个文件 · ${on} 个启用</div>` + items.map((it) => {
+      const parts = [it.version, it.author, humanSize(it.size), it.base].filter(Boolean);
+      const tags = [
+        it.loader && !['shader'].includes(it.loader) ? `<span class="tg">${esc(it.loader)}</span>` : '',
+        it.enabled ? '' : '<span class="tg">已禁用</span>',
+      ].join('');
+      return `<div class="ct-row ${it.enabled ? '' : 'off'}" data-file="${esc(it.file)}">
+        <span class="ct-ico">${icon(CONTENT_KIND[kind].icon, 'ico ico-sm')}</span>
+        <span class="ct-main">
+          <span class="ct-name" title="${esc(it.base)}">${esc(it.title)}</span>
+          <span class="ct-meta" title="${esc(parts.join(' · '))}">${esc(parts.join(' · '))}</span>
+        </span>
+        <span class="ct-tags">${tags}</span>
+        <span class="ct-act">
+          <i class="toggle ${it.enabled ? 'on' : ''}" role="switch" aria-checked="${it.enabled}" data-toggle="${esc(it.file)}" title="${it.enabled ? '点击禁用' : '点击启用'}"></i>
+          <button class="ct-del" data-del="${esc(it.file)}" title="删除文件" aria-label="删除">
+            ${icon('trash', 'ico ico-sm')}
+          </button>
+        </span>
+      </div>`;
+    }).join('');
+    root.innerHTML = `<div class="ct-scroll">${body}</div>` + contentFoot();
+  }
+
+  async function contentToggle(file) {
+    try {
+      const r = await api.content.toggle(state.selectedId, state.content.kind, file, contentWorldArg());
+      toast(r.enabled ? '已启用' : '已禁用（改名保留，不会删除）');
+      await loadContent();
+      await refreshVersions();
+    } catch (e) {
+      toast(cleanErr(e), 'err');
+    }
+  }
+
+  async function contentDelete(file) {
+    const it = state.content.items.find((x) => x.file === file);
+    const ok = await confirmDlg({
+      title: '删除文件',
+      desc: `将从磁盘删除「${it ? it.title : file}」，此操作不可撤销。若只是想停用，用左侧开关即可。`,
+      okText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.content.remove(state.selectedId, state.content.kind, file, contentWorldArg());
+      toast('已删除');
+      await loadContent();
+      await refreshVersions();
+    } catch (e) {
+      toast(cleanErr(e), 'err');
+    }
+  }
+
+  function bindContent() {
+    const tabs = $('#contentTabs');
+    if (tabs) {
+      $$('#contentTabs .chip').forEach((c) => {
+        c.onclick = () => {
+          state.content.kind = c.dataset.kind;
+          state.content.world = '';
+          loadContent();
+        };
+      });
+    }
+    const list = $('#contentList');
+    if (list) {
+      let dragDepth = 0;
+      list.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth += 1;
+        if (state.selectedId) list.classList.add('drop');
+      });
+      list.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      });
+      list.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (!dragDepth) list.classList.remove('drop');
+      });
+      list.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        list.classList.remove('drop');
+        if (!state.selectedId) return toast('先选择一个实例', 'err');
+        if (state.content.kind === 'datapacks' && !state.content.world) return toast('这个实例还没有存档', 'err');
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (!files.length) return;
+        const exts = CONTENT_KIND[state.content.kind].exts;
+        const paths = [];
+        let skipped = 0;
+        files.forEach((f) => {
+          const p = (api.fs.pathForFile && api.fs.pathForFile(f)) || f.path || '';
+          if (!p) return;
+          if (exts.some((x) => p.toLowerCase().endsWith(x))) paths.push(p);
+          else skipped += 1;
+        });
+        if (!paths.length) return toast(`只能拖入 ${exts.join(' / ')} 文件`, 'err');
+        try {
+          const r = await api.content.installPaths(state.selectedId, state.content.kind, contentWorldArg(), paths);
+          toast(`已安装 ${r.added.length} 个文件${skipped ? `，跳过 ${skipped} 个不支持的文件` : ''}`, 'ok');
+          await loadContent();
+          await refreshVersions();
+        } catch (err) {
+          toast(cleanErr(err), 'err');
+        }
+      });
+      list.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-toggle]');
+        if (t) { contentToggle(t.dataset.toggle); return; }
+        const d = e.target.closest('[data-del]');
+        if (d) contentDelete(d.dataset.del);
+      });
+    }
+    const ins = $('#contentInstall');
+    if (ins) {
+      ins.onclick = async () => {
+        if (!state.selectedId) return toast('先选择一个实例', 'err');
+        if (state.content.kind === 'datapacks' && !state.content.world) return toast('这个实例还没有存档', 'err');
+        try {
+          const r = await api.content.install(state.selectedId, state.content.kind, contentWorldArg());
+          if (r.canceled) return;
+          toast(`已安装 ${r.added.length} 个文件`, 'ok');
+          pushLog({ level: 'info', text: `安装${CONTENT_KIND[state.content.kind].label}：${r.added.join(', ')}`, time: Date.now() });
+          await loadContent();
+          await refreshVersions();
+        } catch (e) {
+          toast(cleanErr(e), 'err');
+        }
+      };
+    }
+    const op = $('#contentOpen');
+    if (op) {
+      op.onclick = async () => {
+        if (!state.selectedId) return toast('先选择一个实例', 'err');
+        try { await api.content.openDir(state.selectedId, state.content.kind, contentWorldArg()); }
+        catch (e) { toast(cleanErr(e), 'err'); }
+      };
     }
   }
 
@@ -1194,6 +1465,7 @@
       ]);
     };
     $('#addAccount').onclick = addAccount;
+    bindContent();
     const ni = $('#newInst');
     if (ni) ni.onclick = () => goView('download');
     $('#failLink').onclick = () => goView('logs');

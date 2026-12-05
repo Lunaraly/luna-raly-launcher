@@ -16,6 +16,11 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
   Fabric is resolved purely from `meta.fabricmc.net` profile JSON; Forge runs the official installer
   headless (`--installClient`) and then places the patched client jar into the version slot the
   launcher expects. Both result in a normal version entry that can be launched or removed on its own.
+- **Content management**: a dedicated page per instance for **mods, resource packs, shader packs and
+  datapacks**. Metadata (name, version, author) is read from inside the archive — `fabric.mod.json`,
+  `quilt.mod.json`, `META-INF/mods.toml` / `neoforge.mods.toml`, legacy `mcmod.info`, `pack.mcmeta` —
+  falling back to the file name. Disabling renames to `.disabled` instead of deleting, files can be
+  installed via the file picker or by dragging them onto the list, and datapacks are scoped per world.
 - **Isolated instances**: each version gets its own `mods` / `saves` / `config` folder, so mods never
   leak between versions.
 - **Live log view** that parses the log4j event stream emitted by `client-1.12.xml`
