@@ -106,7 +106,19 @@ async function downloadMany(items, { concurrency, onFile, allow404Skip = false }
   return bytes;
 }
 
+const inFlight = new Set();
+
 async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } = {}) {
+  if (inFlight.has(id)) throw new Error(`版本 ${id} 正在安装中，请勿重复操作`);
+  inFlight.add(id);
+  try {
+    return await installInner(id, { mirror, concurrency, onProgress });
+  } finally {
+    inFlight.delete(id);
+  }
+}
+
+async function installInner(id, { mirror = 'bmclapi', concurrency = 8, onProgress } = {}) {
   const emit = makeProgress(onProgress);
   const useMirror = mirror === 'bmclapi';
 

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const proxy = require('./proxy');
 
 const UA = 'LRL/0.1.0 (LunaRaly Launcher)';
@@ -136,7 +137,8 @@ function needDownload(dest, size) {
 
 async function downloadOnce(url, dest, { size, onBytes, stallMs = 8000 } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = dest + '.part';
+  // 唯一临时名：两路安装并发写同一目标文件时不再互相踩踏
+  const tmp = `${dest}.${crypto.randomBytes(4).toString('hex')}.part`;
   const t0 = Date.now();
   let u = url;
   for (let hop = 0; hop < 3; hop += 1) {
@@ -179,7 +181,8 @@ async function download(url, dest, { size, onBytes, retries = 2, stallMs = 8000 
       lastErr = e;
       try { fs.unlinkSync(dest + '.part'); } catch { /* 没有残留就算了 */ }
       if (/^HTTP 4/.test(e.message) || /too many redirects/.test(e.message)) break;
-      if (attempt < retries) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+      const lockErr = /EPERM|EBUSY|EACCES/.test(e.message);
+      if (attempt < retries) await new Promise((r) => setTimeout(r, lockErr ? 1000 * (attempt + 1) : 300 * (attempt + 1)));
     }
   }
   throw lastErr;
