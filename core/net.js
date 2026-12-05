@@ -134,37 +134,47 @@ function needDownload(dest, size) {
   }
 }
 
-async function downloadOnce(url, dest, { size, onBytes } = {}) {
+async function downloadOnce(url, dest, { size, onBytes, stallMs = 8000 } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = dest + '.part';
-  const res = await requestStream(url, { timeout: 30000 });
-  if (res.statusCode !== 200) {
-    res.resume();
-    throw new Error(`HTTP ${res.statusCode} ${url}`);
-  }
-  await new Promise((resolve, reject) => {
-    const out = fs.createWriteStream(tmp);
+  const t0 = Date.now();
+  let u = url;
+  for (let hop = 0; hop < 3; hop += 1) {
+    const res = await requestStream(u, { timeout: stallMs });
+    if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+      res.resume();
+      u = new URL(res.headers.location, u).toString();
+      continue;
+    }
+    if (res.statusCode !== 200) {
+      res.resume();
+      throw new Error(`HTTP ${res.statusCode} ${u}`);
+    }
     let bytes = 0;
-    res.on('data', (c) => { bytes += c.length; if (onBytes) onBytes(c.length); });
-    res.pipe(out);
-    out.on('finish', () => { out.close(resolve); });
-    res.on('error', reject);
-    out.on('error', reject);
-  });
-  fs.renameSync(tmp, dest);
-  return { skipped: false, bytes: fs.statSync(dest).size };
+    await new Promise((resolve, reject) => {
+      const out = fs.createWriteStream(tmp);
+      res.on('data', (c) => { bytes += c.length; if (onBytes) onBytes(c.length); });
+      res.pipe(out);
+      out.on('finish', () => { out.close(resolve); });
+      res.on('error', reject);
+      out.on('error', reject);
+    });
+    fs.renameSync(tmp, dest);
+    return { skipped: false, bytes, ms: Date.now() - t0 };
+  }
+  throw new Error('too many redirects ' + url);
 }
 
 /**
  * 下载入口：对网络类失败重试。
  * 4xx 属于确定性错误（文件不存在/无权限），直接抛出，避免无意义的等待。
  */
-async function download(url, dest, { size, onBytes, retries = 2 } = {}) {
-  if (!needDownload(dest, size)) return { skipped: true, bytes: 0 };
+async function download(url, dest, { size, onBytes, retries = 2, stallMs = 8000 } = {}) {
+  if (!needDownload(dest, size)) return { skipped: true, bytes: 0, ms: 0 };
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      return await downloadOnce(url, dest, { size, onBytes });
+      return await downloadOnce(url, dest, { size, onBytes, stallMs });
     } catch (e) {
       lastErr = e;
       try { fs.unlinkSync(dest + '.part'); } catch { /* 没有残留就算了 */ }

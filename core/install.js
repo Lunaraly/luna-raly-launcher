@@ -43,20 +43,50 @@ function saveJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
 }
 
-async function downloadMany(items, { concurrency, onFile, onBytes }) {
+/**
+ * 双源自适应下载：主源失败立刻切备源；滑动窗口内主源差评率过高（失败或慢速）
+ * 就互换主备（每批最多 2 次，防抖动）。慢速判定：大文件 <80KB/s 且耗时 >2s，小文件 >8s。
+ */
+async function downloadMany(items, { concurrency, onFile }) {
   let bytes = 0;
   const failures = [];
+  let swapped = 0;
+  const recent = [];
+  const isSlow = (r) => {
+    if (!r || r.skipped) return false;
+    if (r.bytes >= 262144) return r.ms > 2000 && r.bytes / r.ms < 80; // KB/s
+    return r.ms > 8000;
+  };
+  const judge = (ok, slow) => {
+    recent.push(!ok || slow);
+    if (recent.length > 16) recent.shift();
+    if (swapped < 2 && recent.length >= 10 && recent.filter(Boolean).length >= 6) {
+      swapped += 1;
+      recent.length = 0;
+      for (const it of items) {
+        const t = it.url; it.url = it.fallback; it.fallback = t;
+      }
+    }
+  };
   await net.pool(items, Math.max(1, concurrency), async (it) => {
     try {
-      const r = await net.download(it.url, it.dest, { size: it.size, onBytes });
+      const r = await net.download(it.url, it.dest, { size: it.size, onBytes, retries: 0 });
+      judge(true, isSlow(r));
       bytes += r.bytes;
     } catch (err) {
-      // 镜像失败自动回退官方源一次
+      // 主源失败立刻换备源（备源允许重试一次）
       if (it.fallback && it.fallback !== it.url) {
-        const r = await net.download(it.fallback, it.dest, { size: it.size, onBytes });
-        bytes += r.bytes;
-        return;
+        try {
+          const r = await net.download(it.fallback, it.dest, { size: it.size, onBytes, retries: 1 });
+          judge(false, false);
+          bytes += r.bytes;
+          return;
+        } catch (e2) {
+          judge(false, false);
+          throw e2;
+        }
       }
+      judge(false, false);
       throw err;
     }
   }, (done, total, it) => onFile(done, total, it, bytes)).catch((e) => failures.push(e));
@@ -82,7 +112,8 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
   if (client && client.url) {
     const url = useMirror ? net.mirrorClient(id) : client.url;
     emit({ stage: 'jar', pct: 4, detail: 'client.jar' });
-    await net.download(url, jarDest, { size: client.size }).catch(() => net.download(client.url, jarDest, { size: client.size }));
+    await net.download(url, jarDest, { size: client.size, retries: 0 })
+      .catch(() => net.download(client.url, jarDest, { size: client.size, retries: 1 }));
   }
   emit({ stage: 'jar', pct: 10, force: true });
 
@@ -98,7 +129,6 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
   if (libItems.length) {
     bytes += await downloadMany(libItems, {
       concurrency,
-      onBytes: (n) => { bytes += n; },
       onFile: (done, total, it, b) => emit({
         stage: 'libraries', pct: 10 + (done / total) * 28,
         detail: path.basename(it.dest), done, total, bytes: b,
@@ -148,7 +178,7 @@ async function install(id, { mirror = 'bmclapi', concurrency = 8, onProgress } =
       name,
     }));
     await downloadMany(items, {
-      concurrency: Math.max(2, concurrency),
+      concurrency: Math.max(2, concurrency, 10),
       onFile: (done, total, it, b) => emit({
         stage: 'assets', pct: 41 + (done / total) * 56,
         detail: `${done}/${total}`, done, total, bytes: b,
