@@ -13,7 +13,7 @@
 
   const state = {
     info: null, config: null, accounts: { list: [], current: '' },
-    versions: [], selectedId: '', manifest: null, manifestType: 'release',
+    versions: [], selectedId: '', manifest: null, manifestType: 'release', loader: 'vanilla',
     running: false, launching: false, install: null, installSpeed: 0,
     logs: [], logFilter: 'all', logQuery: '',
     filter: { q: '', kind: 'all' }, runStart: 0, runTimer: null, speedTimer: null,
@@ -161,7 +161,7 @@
           <span class="u">${esc(a.uuid.slice(0, 4))}…${esc(a.uuid.slice(-4))}</span>
         </span>
         <span class="r">
-          <span class="badge ${a.type === 'msa' ? 'ms' : 'off'}">${a.type === 'msa' ? 'MICROSOFT' : '离线'}</span>
+          <span class="badge ${a.type === 'msa' ? 'ms' : a.type === 'yggdrasil' ? 'ygg' : 'off'}">${a.type === 'msa' ? 'MICROSOFT' : a.type === 'yggdrasil' ? esc((a.serverName || '第三方').slice(0, 12)) : '离线'}</span>
           <span style="font-size:9.5px;color:${a.id === state.accounts.current ? 'var(--ok)' : 'var(--txt3)'}">${a.id === state.accounts.current ? '使用中' : '未使用'}</span>
         </span>
       </button>`).join('');
@@ -172,7 +172,8 @@
         <div>
           <dl class="kv">
             <dt>账号名称</dt><dd>${esc(acc.name)}</dd>
-            <dt>类型</dt><dd>${acc.type === 'msa' ? 'Microsoft 正版' : '离线（无验证）'}</dd>
+            <dt>类型</dt><dd>${acc.type === 'msa' ? 'Microsoft 正版' : acc.type === 'yggdrasil' ? '第三方验证' : '离线（无验证）'}</dd>
+            ${acc.type === 'yggdrasil' ? `<dt>验证服务器</dt><dd>${esc(acc.serverName || acc.apiRoot)}</dd>` : ''}
             <dt>UUID</dt><dd>${esc(acc.uuid)}</dd>
             <dt>创建时间</dt><dd>${new Date(acc.createdAt || Date.now()).toLocaleString('zh-CN', { hour12: false })}</dd>
           </dl>
@@ -227,6 +228,10 @@
             <button data-k="msa">
               ${icon('account', 'ico ico-lg')}
               <span><span class="t">Microsoft 正版</span><span class="d">设备码授权，支持正版服务器与皮肤同步</span></span>
+            </button>
+            <button data-k="ygg">
+              ${icon('globe', 'ico ico-lg')}
+              <span><span class="t">第三方验证</span><span class="d">LittleSkin 等 Yggdrasil 服务器，密码不保存</span></span>
             </button>
             <button data-k="offline">
               ${icon('cube', 'ico ico-lg')}
@@ -325,10 +330,71 @@
     }
   }
 
+  function showYggDialog() {
+    const mask = document.createElement('div');
+    mask.className = 'dlg-mask';
+    mask.innerHTML = `
+      <div class="dlg" style="width:392px">
+        <h4>第三方验证登录</h4>
+        <p>用于 LittleSkin 等 Yggdrasil 验证服务器。密码只在登录时发送给该服务器，本地不保存。</p>
+        <div class="fld"><label>服务器地址</label><input data-f="apiRoot" value="https://littleskin.cn/api/yggdrasil" spellcheck="false" /></div>
+        <div class="fld"><label>邮箱 / 用户名</label><input data-f="username" placeholder="you@example.com" spellcheck="false" /></div>
+        <div class="fld"><label>密码</label><input type="password" data-f="password" placeholder="••••••••" /></div>
+        <div class="err" data-err></div>
+        <div class="acts">
+          <button class="btn ghost" data-x="cancel">取消</button>
+          <button class="btn accent" data-x="ok">登录</button>
+        </div>
+      </div>`;
+    document.body.appendChild(mask);
+    const val = (f) => (mask.querySelector(`[data-f="${f}"]`) || {}).value || '';
+    const errEl = mask.querySelector('[data-err]');
+    const okBtn = mask.querySelector('[data-x="ok"]');
+    const close = () => mask.remove();
+
+    const fail = (msg) => {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+      okBtn.disabled = false;
+      okBtn.textContent = '登录';
+    };
+
+    const submit = async () => {
+      const apiRoot = val('apiRoot').trim();
+      const username = val('username').trim();
+      const password = val('password');
+      if (!apiRoot) return fail('请填写服务器地址');
+      if (!username) return fail('请填写邮箱或用户名');
+      if (!password) return fail('请填写密码');
+      errEl.style.display = 'none';
+      okBtn.disabled = true;
+      okBtn.textContent = '登录中…';
+      try {
+        const res = await api.accounts.yggLogin({ apiRoot, username, password });
+        if (!res || res.ok === false) return fail((res && res.message) || '登录失败');
+        close();
+        state.accounts = await api.accounts.list();
+        renderAccounts(); renderAccountChip();
+        toast(`已登录 ${res.account.name}`, 'ok');
+        pushLog({ level: 'info', text: `第三方验证登录成功：${res.account.serverName} / ${res.account.name}`, time: Date.now() });
+      } catch (e) {
+        fail(cleanErr(e));
+      }
+    };
+
+    mask.addEventListener('click', (e) => {
+      if (e.target === mask || e.target.closest('[data-x="cancel"]')) close();
+      if (e.target.closest('[data-x="ok"]')) submit();
+    });
+    mask.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+    setTimeout(() => mask.querySelector('[data-f="username"]').focus(), 40);
+  }
+
   async function addAccount() {
     const kind = await chooseAccountType();
     if (!kind) return;
     if (kind === 'msa') { await startMsLogin(); return; }
+    if (kind === 'ygg') { showYggDialog(); return; }
 
     const name = await ask({
       title: '添加离线账号',
@@ -413,7 +479,7 @@
     $('#heroSub').innerHTML = `${esc(v.type === 'release' ? '正式版' : v.type === 'snapshot' ? '快照' : v.type)} · ${esc(v.loader)} · 上次游玩 <b>${v.lastPlayed ? new Date(v.lastPlayed).toLocaleString('zh-CN', { hour12: false }) : '从未'}</b>`;
     $('#mJava').textContent = acc ? `JRE ${acc.major} · ${acc.bundled ? '内置' : '系统'}` : '未检测到 Java';
     $('#mMem').textContent = `内存 ${v.memory} MB`;
-    $('#launchSub').textContent = `JAVA ${v.javaVersion} · ${v.memory} MB`;
+    $('#launchSub').textContent = `Java ${v.javaVersion}+ · ${v.memory} MB`;
     $('#stMods').textContent = v.mods;
     $('#stPacks').textContent = v.packs;
     $('#stWorlds').textContent = v.saves;
@@ -434,18 +500,31 @@
     $('#launchBtn').classList.toggle('is-running', state.running && state.selectedId === v.id);
     $('#launchLbl').textContent = state.running && state.selectedId === v.id ? '结束游戏' : '启动游戏';
     $('#heroRun').style.display = state.running && state.selectedId === v.id ? '' : 'none';
+    // 状态栏的常驻启动按钮必须跟着选中项走，否则会指向别的实例
+    if (!state.running) $('#sbLaunchTxt').textContent = `启动 ${v.id}`;
     renderConfigFor(v);
   }
 
   function renderRecent(v) {
     const rc = $('#recentSec');
     if (!rc) return;
-    const ok = !v.lastExit || v.lastExit.code === 0;
+    // 没有退出记录时不能假定正常退出，否则等于凭空报告成功
+    const ex = v.lastExit;
+    const status = !ex
+      ? '<span class="rs">未记录</span>'
+      : ex.code === 0
+        ? '<span class="rs ok">正常退出</span>'
+        : ex.code == null
+          ? '<span class="rs bad">异常退出</span>'
+          : `<span class="rs bad">崩溃 ${ex.code}</span>`;
+    const dur = ex && ex.duration
+      ? (ex.duration >= 60 ? Math.floor(ex.duration / 60) + 'm ' + (ex.duration % 60) + 's' : ex.duration + 's')
+      : '—';
     const row = v.lastPlayed ? `<div class="rc-row">
         <span class="rt">${new Date(v.lastPlayed).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
         <span class="rn">${esc(v.id)}</span>
-        <span class="rd">${v.lastExit && v.lastExit.duration ? Math.floor(v.lastExit.duration / 60) + 'm ' + (v.lastExit.duration % 60) + 's' : '—'}</span>
-        <span class="rs ${ok ? 'ok' : 'bad'}">${ok ? '正常退出' : '崩溃 ' + (v.lastExit ? v.lastExit.code : '')}</span>
+        <span class="rd">${dur}</span>
+        ${status}
       </div>` : '';
     rc.innerHTML = `<div class="rc-head"><h3>最近运行</h3><button class="link" id="allRuns">全部记录 ›</button></div>
       ${row || ''}
@@ -544,7 +623,8 @@
       stopRunTimer();
       $('#launchBtn').classList.remove('is-running');
       $('#launchLbl').textContent = '启动游戏';
-      $('#launchSub').textContent = `JAVA ${(state.versions.find((v) => v.id === s.id) || {}).javaVersion || ''} · ${(state.versions.find((v) => v.id === s.id) || {}).memory || ''} MB`;
+      const sv = state.versions.find((v) => v.id === s.id) || {};
+      $('#launchSub').textContent = `Java ${sv.javaVersion || ''}+ · ${sv.memory || ''} MB`;
       $('#heroRun').style.display = 'none';
       $('#sbState').className = 'sb-state';
       $('#sbStateTxt').textContent = s.state === 'exited' ? '就绪 · 游戏已退出' : '就绪 · 上次启动异常';
@@ -554,7 +634,12 @@
       refreshVersions().then(() => {
         if (state.selectedId) selectVersion(state.selectedId);
       });
-      if (s.state !== 'exited') toast(s.state === 'failed' ? '启动失败：' + (s.error || '') : `游戏异常退出（代码 ${s.code}）`, 'err');
+      if (s.state !== 'exited') {
+        const why = s.state === 'failed'
+          ? '启动失败：' + (s.error || '')
+          : s.code == null ? '游戏异常退出（无退出码）' : `游戏异常退出（代码 ${s.code}）`;
+        toast(why, 'err');
+      }
     }
   }
 
@@ -569,15 +654,38 @@
     }
   }
 
+  function loaderName(kind) {
+    return kind === 'forge' ? 'Forge' : 'Fabric';
+  }
+
+  function hasLoader(game, kind) {
+    const name = loaderName(kind);
+    return state.versions.some((v) => v.baseVersion === game && v.loader === name);
+  }
+
   function dlRow(v) {
-    const installed = state.versions.some((x) => x.id === v.id);
-    const javaTag = v.id >= '1.20.5' ? 'Java 21' : v.id >= '1.18' ? 'Java 17' : 'Java 8';
     const date = new Date(v.releaseTime).toLocaleDateString('zh-CN');
-    return `<div class="dl-row slim">
-      <div><div class="vn">${esc(v.id)}</div><div class="vd">${v.type === 'release' ? '正式版' : v.type === 'snapshot' ? '快照' : esc(v.type)} · ${date}</div></div>
+    const kindTag = v.type === 'release' ? '正式版' : v.type === 'snapshot' ? '快照' : esc(v.type);
+    const javaTag = v.id >= '1.20.5' ? 'Java 21' : v.id >= '1.18' ? 'Java 17' : 'Java 8';
+    const busy = state.install ? 'disabled' : '';
+
+    if (state.loader === 'vanilla') {
+      const installed = state.versions.some((x) => x.id === v.id);
+      return `<div class="dl-row slim">
+      <div><div class="vn">${esc(v.id)}</div><div class="vd">${kindTag} · ${date}</div></div>
       <div class="tags"><span class="tg">${javaTag}</span>${installed ? '<span class="tg hot">已装</span>' : ''}</div>
       <div class="st">${installed ? '<span class="pill cy">已安装</span>' : '<span class="pill" style="color:var(--txt3)">未安装</span>'}</div>
-      <div class="st"><button class="btn ${installed ? 'ghost' : ''}" data-install="${esc(v.id)}" ${state.install ? 'disabled' : ''}>${installed ? '重新安装' : '安装'}</button></div>
+      <div class="st"><button class="btn ${installed ? 'ghost' : ''}" data-install="${esc(v.id)}" ${busy}>${installed ? '重新安装' : '安装'}</button></div>
+    </div>`;
+    }
+
+    const name = loaderName(state.loader);
+    const installed = hasLoader(v.id, state.loader);
+    return `<div class="dl-row slim">
+      <div><div class="vn">${esc(v.id)}</div><div class="vd">${kindTag} · ${date}</div></div>
+      <div class="tags"><span class="tg">${javaTag}</span><span class="tg">${name}</span>${installed ? '<span class="tg hot">已装</span>' : ''}</div>
+      <div class="st">${installed ? '<span class="pill cy">已安装</span>' : '<span class="pill" style="color:var(--txt3)">未安装</span>'}</div>
+      <div class="st"><button class="btn ${installed ? 'ghost' : ''}" data-loader="${state.loader}" data-game="${esc(v.id)}" ${busy}>${installed ? '重新安装' : '安装 ' + name}</button></div>
     </div>`;
   }
 
@@ -592,10 +700,17 @@
         </div>
         <div class="dl">
           <div class="dl-main">
-            <div class="chips" id="dlChips">
-              <button class="chip on" data-t="release">正式版</button>
-              <button class="chip" data-t="snapshot">快照</button>
-              <button class="chip" data-t="all">全部</button>
+            <div class="dl-tools">
+              <div class="chips" id="dlChips">
+                <button class="chip on" data-t="release">正式版</button>
+                <button class="chip" data-t="snapshot">快照</button>
+                <button class="chip" data-t="all">全部</button>
+              </div>
+              <div class="chips" id="dlLoader">
+                <button class="chip on" data-l="vanilla">原版</button>
+                <button class="chip" data-l="forge">Forge</button>
+                <button class="chip" data-l="fabric">Fabric</button>
+              </div>
             </div>
             <div class="glass flat dl-list" id="dlList" style="padding:4px"></div>
           </div>
@@ -609,7 +724,16 @@
           paintDlList();
         };
       });
+      $$('#dlLoader .chip').forEach((c) => {
+        c.onclick = () => {
+          $$('#dlLoader .chip').forEach((x) => x.classList.toggle('on', x === c));
+          state.loader = c.dataset.l;
+          paintDlList();
+        };
+      });
       root.addEventListener('click', (e) => {
+        const lb = e.target.closest('[data-loader]');
+        if (lb) { pickLoaderBuild(lb.dataset.loader, lb.dataset.game); return; }
         const b = e.target.closest('[data-install]');
         if (b) installVersion(b.dataset.install);
       });
@@ -653,6 +777,79 @@
         <div class="qm"><span>${esc(inst.label || '')} ${esc(inst.detail || '')}</span><span>${inst.speed ? inst.speed.toFixed(1) + ' MB/s' : ''}</span></div>
       </div>
       <div class="empty-q">${esc(inst.detail || '')}</div>`;
+  }
+
+  async function pickLoaderBuild(kind, game) {
+    const name = loaderName(kind);
+    const mask = document.createElement('div');
+    mask.className = 'dlg-mask';
+    mask.innerHTML = `
+      <div class="dlg" style="width:376px">
+        <h4>安装 ${name} · ${esc(game)}</h4>
+        <p>加载器叠加在 ${esc(game)} 之上，原版文件不会被改动，可随时单独删除。</p>
+        <div class="pick-list" data-list>
+          <div class="pick-loading"><i></i><span>正在获取 ${name} 构建列表…</span></div>
+        </div>
+        <div class="acts">
+          <button class="btn ghost" data-x="cancel">取消</button>
+          <button class="btn accent" data-x="ok" disabled>开始安装</button>
+        </div>
+      </div>`;
+    document.body.appendChild(mask);
+
+    const listEl = mask.querySelector('[data-list]');
+    const okBtn = mask.querySelector('[data-x="ok"]');
+    let picked = '';
+
+    mask.addEventListener('click', (e) => {
+      const item = e.target.closest('.pick');
+      if (item && !item.disabled) {
+        picked = item.dataset.v;
+        mask.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x === item));
+        return;
+      }
+      if (e.target === mask || e.target.closest('[data-x="cancel"]')) { mask.remove(); return; }
+      if (e.target.closest('[data-x="ok"]') && picked) { mask.remove(); installLoader(kind, game, picked); }
+    });
+
+    let builds;
+    try {
+      builds = await api.versions.loaders(kind, game);
+    } catch (e) {
+      listEl.innerHTML = `<div class="pick-error">${esc(cleanErr(e))}</div>`;
+      return;
+    }
+    if (!builds || !builds.length) {
+      listEl.innerHTML = `<div class="pick-error">${esc(game)} 暂无 ${name} 构建</div>`;
+      return;
+    }
+    picked = builds[0].version;
+    listEl.innerHTML = builds.map((b, i) => `<button class="pick ${i === 0 ? 'on' : ''}" data-v="${esc(b.version)}">
+        <span class="t">${esc(b.label || b.version)}</span>
+        ${b.channel === 'recommended' ? '<span class="tg hot">推荐</span>' : b.stable ? '<span class="tg">稳定</span>' : ''}
+      </button>`).join('');
+    okBtn.disabled = false;
+  }
+
+  async function installLoader(kind, game, ver) {
+    if (state.install) { toast('已有安装任务进行中', 'err'); return; }
+    const name = loaderName(kind);
+    state.install = { id: `${game} · ${name} ${ver}`, pct: 0, label: '准备中', detail: '', bytes: 0, speed: 0, lastBytes: 0, lastAt: Date.now() };
+    renderQueue(); paintDlList();
+    try {
+      const r = await api.versions.installLoader(kind, game, ver);
+      toast(`${r.id} 安装完成`, 'ok');
+      pushLog({ level: 'info', text: `已安装 ${name} ${ver}（基于 ${game}）`, time: Date.now() });
+      await refreshVersions();
+      await selectVersion(r.id);
+      goView('versions');
+    } catch (e) {
+      toast('安装失败：' + cleanErr(e), 'err');
+      pushLog({ level: 'erro', text: `安装 ${name} 失败: ` + cleanErr(e), time: Date.now() });
+    } finally {
+      state.install = null;
+      renderQueue(); paintDlList();
+    }
   }
 
   async function installVersion(id) {
@@ -1008,7 +1205,7 @@
       const v = +mem.value;
       $('#memVal').textContent = v + ' MB';
       $('#mMem').textContent = `内存 ${v} MB`;
-      $('#launchSub').textContent = `JAVA ${(state.versions.find((x) => x.id === state.selectedId) || {}).javaVersion || ''} · ${v} MB`;
+      $('#launchSub').textContent = `Java ${(state.versions.find((x) => x.id === state.selectedId) || {}).javaVersion || ''}+ · ${v} MB`;
       $('#sbMem').textContent = `${v} / ${state.info.totalMem} MB`;
     };
     mem.onchange = async () => {

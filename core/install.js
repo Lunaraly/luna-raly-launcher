@@ -5,6 +5,7 @@ const AdmZip = require('adm-zip');
 const { dirs, gameDirFor } = require('./paths');
 const net = require('./net');
 const mojang = require('./mojang');
+const version = require('./version');
 
 const STAGE_LABEL = {
   meta: '读取版本清单',
@@ -198,12 +199,26 @@ function listLocal() {
       const mods = (() => { try { return fs.readdirSync(modsDir).filter((f) => f.endsWith('.jar')).length; } catch { return 0; } })();
       const packs = countIn('resourcepacks');
       const saves = (() => { try { return fs.readdirSync(path.join(dirs.instance(id), 'saves'), { withFileTypes: true }).filter((d) => d.isDirectory()).length; } catch { return 0; } })();
+      let baseVersion = json.inheritsFrom || null;
+      let javaVersion = json.javaVersion && json.javaVersion.majorVersion;
+      let assetIndex = json.assetIndex && json.assetIndex.id;
+      let mainClass = json.mainClass;
+      if (baseVersion) {
+        try {
+          const sm = version.summary(id);
+          javaVersion = javaVersion || sm.javaVersion;
+          assetIndex = assetIndex || sm.assetIndex;
+          mainClass = mainClass || sm.mainClass;
+          baseVersion = sm.baseVersion;
+        } catch { /* 父版本缺失时退回默认值 */ }
+      }
       out.push({
         id,
+        baseVersion,
         type: json.type || 'release',
-        mainClass: json.mainClass,
-        assetIndex: json.assetIndex && json.assetIndex.id,
-        javaVersion: (json.javaVersion && json.javaVersion.majorVersion) || (json.releaseTime < '2017-06' ? 8 : 8),
+        mainClass,
+        assetIndex,
+        javaVersion: javaVersion || 8,
         hasJar: fs.existsSync(jar),
         mods, packs, saves,
         size: 0,

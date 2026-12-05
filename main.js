@@ -12,6 +12,11 @@ const java = require('./core/java');
 const mojang = require('./core/mojang');
 const auth = require('./core/auth');
 const secure = require('./core/secure');
+const yggdrasil = require('./core/yggdrasil');
+const injector = require('./core/injector');
+const forge = require('./core/forge');
+const fabric = require('./core/fabric');
+const versionRepo = require('./core/version');
 const crypto = require('node:crypto');
 
 // 便携模式：数据目录始终跟随可执行文件
@@ -26,6 +31,7 @@ let child = null;
 let runningId = null;
 let logStream = null;
 let msFlow = null;
+let stopRequested = false; // 用户主动结束：退出码为 null 时不能当成崩溃
 
 function logAuth(tag, detail) {
   const line = `[${new Date().toISOString()}] ${tag} ${detail || ''}`;
@@ -171,6 +177,38 @@ ipcMain.handle('versions:install', async (_e, id) => {
   return { id, assets: result.assets, libraries: result.libraries };
 });
 
+/* ------------------------------ 模组加载器 ------------------------------ */
+const LOADERS = { forge, fabric };
+
+ipcMain.handle('loaders:list', async (_e, { kind, game }) => {
+  const mod = LOADERS[kind];
+  if (!mod) throw new Error(`不支持的加载器：${kind}`);
+  return mod.loaders(game);
+});
+
+ipcMain.handle('loaders:install', async (_e, { kind, game, ver }) => {
+  const mod = LOADERS[kind];
+  if (!mod) throw new Error(`不支持的加载器：${kind}`);
+  const cfg = store.config();
+  const tag = `${kind}-${game}`;
+
+  // 加载器需要原版作为基础，缺什么补什么
+  if (!versionRepo.exists(game)) {
+    send('install:progress', { id: game, stage: 'meta', label: '安装原版', pct: 0, detail: '先安装基础版本', force: true });
+    await installer.install(game, {
+      mirror: cfg.mirror,
+      concurrency: cfg.concurrency,
+      onProgress: (p) => send('install:progress', { id: game, ...p }),
+    });
+  }
+
+  const result = await mod.install(game, ver, {
+    mirror: cfg.mirror,
+    onProgress: (p) => send('install:progress', { id: tag, stage: p.stage || 'loader', label: p.label || '安装加载器', pct: p.pct || 0, detail: p.detail || '', force: p.force }),
+  });
+  return result;
+});
+
 /* ------------------------------ 账号 ------------------------------ */
 ipcMain.handle('accounts:list', () => {
   const d = store.accounts();
@@ -248,6 +286,43 @@ ipcMain.handle('accounts:msLogin', async () => {
   }
 });
 
+ipcMain.handle('accounts:yggLogin', async (_e, { apiRoot, username, password }) => {
+  try {
+    logAuth('yggdrasil', `server=${apiRoot}`);
+    const meta = await yggdrasil.metadata(apiRoot);
+    const clientToken = crypto.randomUUID();
+    const sess = await yggdrasil.authenticate(meta.root, String(username || '').trim(), String(password || ''), clientToken);
+    const data = store.accounts();
+    let acc = data.list.find((a) => a.type === 'yggdrasil' && a.apiRoot === meta.root && a.uuid === sess.profile.id);
+    if (!acc) {
+      acc = { id: crypto.randomUUID(), type: 'yggdrasil', createdAt: Date.now() };
+      data.list.push(acc);
+    }
+    acc.name = sess.profile.name;
+    acc.uuid = sess.profile.id;
+    acc.apiRoot = meta.root;
+    acc.serverName = meta.serverName;
+    acc.prefetched = meta.prefetched;
+    acc.secret = secure.encrypt(JSON.stringify({ accessToken: sess.accessToken, clientToken: sess.clientToken }));
+    data.current = acc.id;
+    store.saveAccounts(data);
+    logAuth('yggdrasil-ok', `${meta.serverName} / ${acc.name}`);
+    return { ok: true, account: publicAccount(acc) };
+  } catch (e) {
+    logAuth('FAIL', `yggdrasil ${e.message}`);
+    return { ok: false, message: e.message };
+  }
+});
+
+ipcMain.handle('accounts:yggTest', async (_e, apiRoot) => {
+  try {
+    const meta = await yggdrasil.metadata(apiRoot);
+    return { ok: true, serverName: meta.serverName, implementation: meta.implementation };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+});
+
 ipcMain.handle('accounts:msCancel', () => {
   if (msFlow) { msFlow.aborted = true; return true; }
   return false;
@@ -274,6 +349,18 @@ async function resolveAccount() {
   const data = store.accounts();
   const acc = data.list.find((a) => a.id === data.current) || data.list[0];
   if (!acc) throw new Error('请先添加一个账号');
+  if (acc.type === 'yggdrasil') {
+    let ys = {};
+    try { ys = JSON.parse(secure.decrypt(acc.secret) || '{}'); } catch { ys = {}; }
+    if (!ys.accessToken) throw new Error('第三方账号的登录信息缺失，请重新添加');
+    const ok = await yggdrasil.validate(acc.apiRoot, ys.accessToken, ys.clientToken).catch(() => false);
+    if (ok) return { ...acc, accessToken: ys.accessToken };
+    const r = await yggdrasil.refresh(acc.apiRoot, ys.accessToken, ys.clientToken);
+    acc.secret = secure.encrypt(JSON.stringify({ accessToken: r.accessToken, clientToken: r.clientToken }));
+    store.saveAccounts(data);
+    return { ...acc, accessToken: r.accessToken };
+  }
+
   if (acc.type !== 'msa') return acc;
 
   let s = {};
@@ -359,7 +446,16 @@ ipcMain.handle('launch:start', async (_e, id) => {
   if (child) throw new Error('已有游戏进程在运行');
   const account = await resolveAccount();
   const cfg = store.config();
-  const p = launcher.plan(id, account, {});
+
+  let injectorPath = null;
+  let prefetched = null;
+  if (account.type === 'yggdrasil') {
+    injectorPath = await injector.ensure();
+    prefetched = account.prefetched || (await yggdrasil.metadata(account.apiRoot)).prefetched;
+    send('launch:log', { level: 'info', text: `第三方验证：${account.serverName || account.apiRoot} · injector ${injector.version() || ''}`, time: Date.now() });
+  }
+
+  const p = launcher.plan(id, account, { injector: injectorPath, prefetched });
 
   fs.mkdirSync(p.gameDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -378,17 +474,32 @@ ipcMain.handle('launch:start', async (_e, id) => {
   child.stderr && pipeLog(child.stderr);
 
   child.on('error', (err) => {
+    stopRequested = false;
     send('launch:log', { level: 'erro', text: '进程启动失败: ' + err.message, time: Date.now() });
     send('launch:state', { state: 'failed', id, error: err.message });
     child = null; runningId = null;
     if (logStream) { logStream.end(); logStream = null; }
   });
 
-  child.on('exit', (code) => {
+  child.on('exit', (rawCode) => {
     const dur = Math.round((Date.now() - startedAt) / 1000);
-    store.saveInstanceConfig(id, { lastExit: { code, at: Date.now(), duration: dur } });
-    send('launch:log', { level: code === 0 ? 'info' : 'erro', text: `游戏进程退出，代码 ${code}，运行 ${dur}s`, time: Date.now() });
-    send('launch:state', { state: code === 0 ? 'exited' : 'crashed', id, code, duration: dur });
+    const intentional = stopRequested;
+    stopRequested = false;
+    // 主动结束进程时 Windows 给出的退出码是 null，不能等同于崩溃
+    const code = intentional ? 0 : rawCode;
+    store.saveInstanceConfig(id, { lastExit: { code, at: Date.now(), duration: dur, intentional } });
+    send('launch:log', {
+      level: code === 0 ? 'info' : 'erro',
+      text: `游戏进程${intentional ? '已被手动结束' : '退出'}，代码 ${code === null ? 'null' : code}，运行 ${dur}s`,
+      time: Date.now(),
+    });
+    send('launch:state', {
+      state: code === 0 ? 'exited' : 'crashed',
+      id,
+      code,
+      duration: dur,
+      intentional,
+    });
     child = null; runningId = null;
     if (logStream) { logStream.end(); logStream = null; }
     if (cfg.closeBehavior === 'close') app.quit();
@@ -400,6 +511,7 @@ ipcMain.handle('launch:start', async (_e, id) => {
 
 ipcMain.handle('launch:kill', () => {
   if (!child) return false;
+  stopRequested = true;
   try { child.kill(); } catch {}
   return true;
 });

@@ -894,3 +894,30 @@ html[data-theme="light"] .dlg{background:linear-gradient(180deg,#fff,#f3f7fc);bo
 .dlg .err-detail{margin-top:2px;padding:9px 10px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid var(--brd-soft);
   font:10px/1.6 ui-monospace,monospace;color:var(--txt3);max-height:130px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 html[data-theme="light"] .dlg .err-detail{background:rgba(30,52,76,.05)}
+
+/* 第三方验证登录表单 */
+.dlg .fld{margin-top:9px}
+.dlg .fld label{display:block;font-size:10.5px;color:var(--txt3);margin-bottom:4px}
+.dlg .fld input{width:100%;height:31px;padding:0 10px;border-radius:8px;background:var(--field-bg);
+  border:1px solid var(--field-brd);color:var(--txt1);font-size:11.5px;outline:none;transition:.15s var(--ease)}
+.dlg .fld input:focus{border-color:var(--accent-brd);background:var(--field-bg-focus);box-shadow:0 0 0 3px rgba(127,224,236,.08)}
+.dlg .err{display:none;margin-top:9px;font-size:10.5px;line-height:1.55;color:var(--danger)}
+.badge.ygg{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-brd)}
+
+/* 加载器安装：工具行与构建选择 */
+.dl-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dl-tools .chips{margin:0}
+#dlLoader .chip{height:22px}
+.pick-list{display:flex;flex-direction:column;gap:5px;margin-top:11px;max-height:210px;overflow-y:auto;padding-right:2px}
+.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:8px;text-align:left;
+  border:1px solid var(--field-brd);background:var(--field-bg);transition:.14s var(--ease)}
+.pick:hover{background:var(--field-bg-focus);border-color:rgba(255,255,255,.18)}
+.pick .t{flex:1;font-size:11.5px;color:var(--txt2)}
+.pick.on{border-color:var(--accent-brd);background:var(--accent-dim)}
+.pick.on .t{color:var(--accent)}
+html[data-theme="light"] .pick:hover{border-color:rgba(14,138,163,.3)}
+.pick-loading,.pick-error{display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 10px;
+  font-size:11px;color:var(--txt3);text-align:center;line-height:1.6}
+.pick-loading i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.1s infinite}
+.pick-error{color:var(--danger)}
+.dlg .btn[disabled]{opacity:.45;pointer-events:none}

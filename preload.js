@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('lrl', {
     remove: (id) => ipcRenderer.invoke('versions:remove', id),
     manifest: () => ipcRenderer.invoke('manifest:list'),
     onInstall: (cb) => sub('install:progress', cb),
+    loaders: (kind, game) => ipcRenderer.invoke('loaders:list', { kind, game }),
+    installLoader: (kind, game, ver) => ipcRenderer.invoke('loaders:install', { kind, game, ver }),
   },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
@@ -38,6 +40,8 @@ contextBridge.exposeInMainWorld('lrl', {
     msLogin: () => ipcRenderer.invoke('accounts:msLogin'),
     msCancel: () => ipcRenderer.invoke('accounts:msCancel'),
     onDeviceCode: (cb) => sub('auth:device', cb),
+    yggLogin: (payload) => ipcRenderer.invoke('accounts:yggLogin', payload),
+    yggTest: (apiRoot) => ipcRenderer.invoke('accounts:yggTest', apiRoot),
   },
   launch: {
     start: (id) => ipcRenderer.invoke('launch:start', id),

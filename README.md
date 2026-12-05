@@ -12,12 +12,18 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
   3,600 asset objects are verified and fetched in parallel.
 - **Launch the game** with a bundled Java runtime — no system-wide Java installation required.
   Memory, JVM arguments, window size and game arguments are configurable per instance.
+- **Mod loaders**: install **Forge** or **Fabric** on top of any vanilla version in one click.
+  Fabric is resolved purely from `meta.fabricmc.net` profile JSON; Forge runs the official installer
+  headless (`--installClient`) and then places the patched client jar into the version slot the
+  launcher expects. Both result in a normal version entry that can be launched or removed on its own.
 - **Isolated instances**: each version gets its own `mods` / `saves` / `config` folder, so mods never
   leak between versions.
 - **Live log view** that parses the log4j event stream emitted by `client-1.12.xml`
   (`<LegacyXMLLayout/>`), mapping WARN / ERROR / stack frames to the right visual level.
-- **Accounts**: offline accounts (single-player and LAN), and Microsoft sign-in through the
-  OAuth 2.0 device code flow.
+- **Accounts**: offline accounts (single-player and LAN), Microsoft sign-in through the OAuth 2.0
+  device code flow, and **third-party Yggdrasil servers** (LittleSkin, self-hosted Blessing Skin,
+  etc.) via `authlib-injector` injected as a JVM agent. Login passwords are never stored — only the
+  returned access/client tokens, encrypted at rest.
 
 ## Portable by design
 

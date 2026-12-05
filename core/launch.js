@@ -4,15 +4,14 @@ const path = require('node:path');
 const { dirs, gameDirFor } = require('./paths');
 const { config, instanceConfig } = require('./store');
 const { splitLibraries, ruleAllows } = require('./mojang');
+const version = require('./version');
 const java = require('./java');
 
 const LAUNCHER_BRAND = 'LunaRaly';
 const LAUNCHER_VERSION = '0.1.0';
 
 function readVersionJson(id) {
-  const file = path.join(dirs.versionDir(id), `${id}.json`);
-  if (!fs.existsSync(file)) throw new Error(`版本文件缺失: ${id}.json`);
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return version.readJson(id);
 }
 
 function fill(template, map) {
@@ -23,11 +22,11 @@ function fill(template, map) {
  * 计算启动计划（纯函数，便于测试）
  */
 function plan(id, account, overrides = {}) {
-  const json = readVersionJson(id);
-  if (json.inheritsFrom) {
-    throw new Error('该实例基于父版本（模组加载器），当前版本暂不支持直接启动');
-  }
-  const cfg = { ...config(), ...instanceConfig(id), ...overrides };
+  // 模组加载器只有增量定义，必须沿 inheritsFrom 合并出完整清单
+  const resolved = version.resolve(id);
+  const json = resolved.json;
+  const { injector, prefetched, ...rest } = overrides;
+  const cfg = { ...config(), ...instanceConfig(id), ...rest };
   const isolated = cfg.versionIsolation !== false;
   const gameDir = gameDirFor(id, isolated);
   const assetsDir = dirs.assets();
@@ -35,7 +34,8 @@ function plan(id, account, overrides = {}) {
   fs.mkdirSync(nativesDir, { recursive: true });
 
   const { classpath } = splitLibraries(json.libraries);
-  const cp = [...classpath.map((l) => path.join(dirs.libraries(), l.path)), path.join(dirs.versionDir(id), `${id}.jar`)].join(';');
+  if (!resolved.jarPath) throw new Error(`找不到 ${id} 的客户端 jar，请重新安装该版本`);
+  const cp = [...classpath.map((l) => path.join(dirs.libraries(), l.path)), resolved.jarPath].join(';');
 
   const needMajor = (json.javaVersion && json.javaVersion.majorVersion) || 8;
   const jre = cfg.javaPath ? java.inspect(cfg.javaPath) || java.detect() : java.pickFor(needMajor);
@@ -83,6 +83,12 @@ function plan(id, account, overrides = {}) {
   args.push('-Dfile.encoding=UTF-8');
   args.push(`-Dminecraft.launcher.brand=${LAUNCHER_BRAND}`);
   args.push(`-Dminecraft.launcher.version=${LAUNCHER_VERSION}`);
+
+  // 第三方验证：authlib-injector 以 javaagent 形式接管游戏内的认证与皮肤
+  if (injector && account.type === 'yggdrasil' && account.apiRoot) {
+    args.push(`-javaagent:${injector}=${account.apiRoot}`);
+    if (prefetched) args.push(`-Dauthlibinjector.yggdrasil.prefetched=${prefetched}`);
+  }
 
   if (json.logging && json.logging.client && json.logging.client.argument) {
     const logFile = path.join(assetsDir, 'log_configs', json.logging.client.file.id);
