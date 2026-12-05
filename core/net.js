@@ -3,40 +3,123 @@ const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
 const http = require('node:http');
-const crypto = require('node:crypto');
+const proxy = require('./proxy');
 
 const UA = 'LRL/0.1.0 (LunaRaly Launcher)';
 
-function request(url, { timeout = 25000, redirects = 5 } = {}) {
-  return new Promise((resolve, reject) => {
-    const lib = url.startsWith('https') ? https : http;
-    const req = lib.get(url, {
-      headers: { 'User-Agent': UA, 'Accept-Encoding': 'identity' },
-      timeout,
-    }, (res) => {
-      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-        res.resume();
-        if (redirects <= 0) return reject(new Error('too many redirects'));
-        const next = new URL(res.headers.location, url).toString();
-        return request(next, { timeout, redirects: redirects - 1 }).then(resolve, reject);
-      }
-      if (res.statusCode !== 200) {
-        res.resume();
-        return reject(new Error(`HTTP ${res.statusCode} ${url}`));
-      }
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve(Buffer.concat(chunks)));
-      res.on('error', reject);
-    });
-    req.on('timeout', () => req.destroy(new Error('timeout ' + url)));
+/** 代理配置每次调用都读一遍：设置里改完立刻生效，不用重启 */
+function currentProxy() {
+  try {
+    // 延迟 require，避免 store ↔ net 的循环依赖
+    const { config } = require('./store');
+    return proxy.parse(config().proxy);
+  } catch {
+    return null;
+  }
+}
+
+/** 把已建立的 socket 当作一次性 agent 交给 http(s).request */
+function socketAgent(isHttps, socket) {
+  const Base = isHttps ? https.Agent : http.Agent;
+  const agent = new Base({ keepAlive: false, maxSockets: 1 });
+  agent.createConnection = () => socket;
+  return agent;
+}
+
+/**
+ * 统一请求入口：直连 / HTTP 代理 / SOCKS5 都走这里
+ * @returns {Promise<import('node:http').IncomingMessage>}
+ */
+async function requestStream(url, { method = 'GET', headers = {}, body = null, timeout = 25000 } = {}) {
+  const u = new URL(url);
+  const isHttps = u.protocol === 'https:';
+  const port = Number(u.port) || (isHttps ? 443 : 80);
+  const px = currentProxy();
+  const merged = { 'User-Agent': UA, 'Accept-Encoding': 'identity', ...headers };
+  const payload = body ? Buffer.from(body) : null;
+  if (payload) merged['Content-Length'] = payload.length;
+
+  const send = (options) => new Promise((resolve, reject) => {
+    const lib = isHttps ? https : http;
+    const req = lib.request({ method, timeout, ...options }, resolve);
+    req.on('timeout', () => req.destroy(new Error('请求超时 ' + url)));
     req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
   });
+
+  if (!px) {
+    return send({ hostname: u.hostname, port, path: u.pathname + u.search, headers: merged });
+  }
+
+  // 明文 HTTP 经代理：absolute-form，兼容性最好
+  if (px.type === 'http' && !isHttps) {
+    return send({
+      hostname: px.host,
+      port: px.port,
+      path: url,
+      headers: {
+        ...merged,
+        Host: u.host,
+        ...(px.auth
+          ? { 'Proxy-Authorization': `Basic ${Buffer.from(`${px.auth.user}:${px.auth.pass}`).toString('base64')}` }
+          : {}),
+      },
+    });
+  }
+
+  // HTTPS 或 SOCKS5：先建隧道再发包
+  const raw = await proxy.tunnel({ host: u.hostname, port }, px, timeout);
+  const socket = isHttps ? await proxy.wrapTLS(raw, u.hostname) : raw;
+  return send({
+    hostname: u.hostname,
+    port,
+    path: u.pathname + u.search,
+    headers: merged,
+    agent: socketAgent(isHttps, socket),
+  });
+}
+
+/** 读完整响应体（自动跟随重定向） */
+async function request(url, { timeout = 25000, redirects = 5, headers = {}, method = 'GET', body = null } = {}) {
+  const res = await requestStream(url, { method, headers, body, timeout });
+  if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+    res.resume();
+    if (redirects <= 0) throw new Error('too many redirects');
+    const next = new URL(res.headers.location, url).toString();
+    return request(next, { timeout, redirects: redirects - 1, headers, method, body });
+  }
+  if (res.statusCode !== 200) {
+    res.resume();
+    throw new Error(`HTTP ${res.statusCode} ${url}`);
+  }
+  const chunks = [];
+  await new Promise((resolve, reject) => {
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', resolve);
+    res.on('error', reject);
+  });
+  return Buffer.concat(chunks);
 }
 
 async function getJSON(url, opt) {
   const buf = await request(url, opt);
   return JSON.parse(buf.toString('utf8'));
+}
+
+/** POST 表单并返回解析后的 JSON（认证链路用） */
+async function postForm(url, form, extraHeaders = {}) {
+  const body = new URLSearchParams(form).toString();
+  const res = await request(url, {
+    method: 'POST',
+    body,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...extraHeaders },
+  });
+  try {
+    return JSON.parse(res.toString('utf8'));
+  } catch {
+    return null;
+  }
 }
 
 /** 已存在且大小一致则跳过 */
@@ -54,31 +137,19 @@ function needDownload(dest, size) {
 async function downloadOnce(url, dest, { size, onBytes } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = dest + '.part';
+  const res = await requestStream(url, { timeout: 30000 });
+  if (res.statusCode !== 200) {
+    res.resume();
+    throw new Error(`HTTP ${res.statusCode} ${url}`);
+  }
   await new Promise((resolve, reject) => {
-    const go = (u, hop = 4) => {
-      const lib = u.startsWith('https') ? https : http;
-      const req = lib.get(u, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'identity' }, timeout: 25000 }, (res) => {
-        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-          res.resume();
-          if (hop <= 0) return reject(new Error('too many redirects'));
-          return go(new URL(res.headers.location, u).toString(), hop - 1);
-        }
-        if (res.statusCode !== 200) {
-          res.resume();
-          return reject(new Error(`HTTP ${res.statusCode} ${u}`));
-        }
-        const out = fs.createWriteStream(tmp);
-        let bytes = 0;
-        res.on('data', (c) => { bytes += c.length; if (onBytes) onBytes(c.length); });
-        res.pipe(out);
-        out.on('finish', () => { out.close(() => { req.destroy(); resolve(bytes); }); });
-        res.on('error', reject);
-        out.on('error', reject);
-      });
-      req.on('timeout', () => req.destroy(new Error('timeout ' + u)));
-      req.on('error', reject);
-    };
-    go(url);
+    const out = fs.createWriteStream(tmp);
+    let bytes = 0;
+    res.on('data', (c) => { bytes += c.length; if (onBytes) onBytes(c.length); });
+    res.pipe(out);
+    out.on('finish', () => { out.close(resolve); });
+    res.on('error', reject);
+    out.on('error', reject);
   });
   fs.renameSync(tmp, dest);
   return { skipped: false, bytes: fs.statSync(dest).size };
@@ -140,11 +211,17 @@ function mirrorClient(id) {
   return `${MIRROR}/version/${encodeURIComponent(id)}/client`;
 }
 
-function sha1File(file) {
-  return new Promise((resolve, reject) => {
-    const h = crypto.createHash('sha1');
-    fs.createReadStream(file).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
-  });
-}
-
-module.exports = { request, getJSON, download, pool, needDownload, mirrorLibrary, mirrorAsset, mirrorClient, sha1File, MIRROR };
+module.exports = {
+  UA,
+  request,
+  requestStream,
+  getJSON,
+  postForm,
+  download,
+  pool,
+  needDownload,
+  mirrorLibrary,
+  mirrorAsset,
+  mirrorClient,
+  currentProxy,
+};

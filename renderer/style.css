@@ -985,3 +985,11 @@ html[data-theme="light"] .btn.danger{color:#a5343f;border-color:rgba(181,56,74,.
 html[data-theme="light"] .sh-strip .sh-btn{color:#fff;background:linear-gradient(180deg,#129bb4,#0b7289);
   border-color:transparent;box-shadow:0 8px 16px -12px rgba(11,114,137,.8)}
 .sh-strip .sh-btn[disabled]{opacity:.6;pointer-events:none}
+
+/* 关闭界面动效 */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after{
+  transition:none !important;
+  animation:none !important;
+}

@@ -9,6 +9,7 @@ const sub = (channel, cb) => {
 
 contextBridge.exposeInMainWorld('lrl', {
   info: () => ipcRenderer.invoke('app:info'),
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   win: {
     min: () => ipcRenderer.send('win:min'),
     max: () => ipcRenderer.send('win:max'),

@@ -1,43 +1,28 @@
 'use strict';
-const https = require('node:https');
-const http = require('node:http');
+const net = require('./net');
 
 /**
  * 第三方验证（Yggdrasil / authlib-injector）客户端
  * 只负责认证；游戏侧由 authlib-injector 在 JVM 里接管
  */
-function request(url, { method = 'GET', headers = {}, body, timeout = 15000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const lib = u.protocol === 'http:' ? http : https;
-    const payload = body ? Buffer.from(body, 'utf8') : null;
-    const req = lib.request({
-      hostname: u.hostname,
-      port: u.port || (u.protocol === 'http:' ? 80 : 443),
-      path: u.pathname + u.search,
-      method,
-      headers: {
-        'User-Agent': 'LRL/0.1.0',
-        Accept: 'application/json',
-        ...(payload ? { 'Content-Length': payload.length } : {}),
-        ...headers,
-      },
-      timeout,
-    }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        let json = null;
-        try { json = JSON.parse(text); } catch { /* 非 JSON */ }
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on('timeout', () => req.destroy(new Error('连接超时')));
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
+/** 统一走 net 的请求入口，这样代理设置对认证链路同样生效 */
+async function request(url, { method = 'GET', headers = {}, body, timeout = 15000 } = {}) {
+  const res = await net.requestStream(url, {
+    method,
+    headers: { Accept: 'application/json', ...headers },
+    body,
+    timeout,
   });
+  const chunks = [];
+  await new Promise((resolve, reject) => {
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', resolve);
+    res.on('error', reject);
+  });
+  const text = Buffer.concat(chunks).toString('utf8');
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 非 JSON */ }
+  return { status: res.statusCode, json, text };
 }
 
 function normalizeRoot(root) {

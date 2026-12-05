@@ -1413,6 +1413,7 @@
           const on = el.classList.contains('on');
           el.setAttribute('aria-checked', on);
           state.config = await api.config.set({ [key]: on });
+          if (key === 'motion' || key === 'theme' || key === 'blur') applyTheme();
         };
         return;
       }
@@ -1454,11 +1455,38 @@
     const openRoot = $('#openRoot');
     if (openRoot) openRoot.onclick = () => api.fs.open(state.info.root);
     const upd = $('#checkUpdate');
-    if (upd) upd.onclick = () => toast('已是最新版本 v' + state.info.version, 'ok');
+    if (upd) {
+      upd.onclick = async () => {
+        const old = upd.textContent;
+        upd.disabled = true;
+        upd.textContent = '检查中…';
+        try {
+          const r = await api.checkUpdate();
+          if (r.newer) {
+            const go = await confirmDlg({
+              title: `发现新版本 ${r.latest}`,
+              desc: `当前是 v${r.current}。新版本需要手动下载替换，启动器不会自动更新。`,
+              okText: '打开下载页',
+            });
+            if (go) window.open(r.url, '_blank');
+          } else if (r.noRelease) {
+            toast('还没有发布过版本，仓库里有源码', '');
+          } else {
+            toast(`已是最新版本 v${r.current}`, 'ok');
+          }
+        } catch (e) {
+          toast(cleanErr(e), 'err');
+        } finally {
+          upd.disabled = false;
+          upd.textContent = old;
+        }
+      };
+    }
   }
 
   function applyTheme() {
     document.documentElement.dataset.theme = state.config.theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.motion = state.config.motion === false ? 'off' : '';
     document.documentElement.style.setProperty('--blur', (state.config.blur ?? 22) + 'px');
   }
 
@@ -1517,7 +1545,13 @@
       };
     });
     $('#logFilter').oninput = (e) => { state.logQuery = e.target.value.trim().toLowerCase(); renderLogs(); };
-    $('#clearLog').onclick = () => { state.logs = []; renderLogs(); };
+    const openLogs = $('#openLogs');
+    if (openLogs) openLogs.onclick = () => api.fs.open(state.info.logsDir);
+    $('#clearLog').onclick = () => {
+      state.logs = [];
+      renderLogs();
+      toast('已清空当前会话日志（磁盘上的归档不受影响）');
+    };
     $('#exportLog').onclick = async () => {
       const text = state.logs.map((e) => `[${new Date(e.time).toLocaleTimeString('zh-CN', { hour12: false })}] ${e.level.toUpperCase()} ${e.text}`).join('\n');
       const blob = new Blob([text], { type: 'text/plain' });
@@ -1589,7 +1623,13 @@
         { label: '复制版本号', onClick: () => { navigator.clipboard.writeText(v.id); toast('已复制'); } },
         { sep: true },
         { label: '删除该实例', danger: true, onClick: async () => {
-          if (!confirm(`确定删除 ${v.id}？该操作会移除版本文件与实例目录。`)) return;
+          const yes = await confirmDlg({
+            title: `删除 ${v.id}`,
+            desc: '会移除版本文件与实例目录（含 mods、存档、配置），无法撤销。只想清理 mod 的话，到「内容」页里删即可。',
+            okText: '删除',
+            danger: true,
+          });
+          if (!yes) return;
           try { await api.versions.remove(v.id); await refreshVersions(); toast('已删除', 'ok'); }
           catch (err) { toast(cleanErr(err), 'err'); }
         } },

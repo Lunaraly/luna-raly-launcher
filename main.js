@@ -10,6 +10,7 @@ const installer = require('./core/install');
 const launcher = require('./core/launch');
 const java = require('./core/java');
 const mojang = require('./core/mojang');
+const net = require('./core/net');
 const auth = require('./core/auth');
 const secure = require('./core/secure');
 const yggdrasil = require('./core/yggdrasil');
@@ -36,12 +37,20 @@ let logStream = null;
 let msFlow = null;
 let stopRequested = false; // 用户主动结束：退出码为 null 时不能当成崩溃
 
+/** 日志页的分发口：关掉「显示启动日志」后仍然写文件，只是不推到界面 */
+function uiLog(payload) {
+  try {
+    if (store.config().showLog === false) return;
+  } catch { /* 配置读不到就照常推送 */ }
+  send('launch:log', payload);
+}
+
 function logAuth(tag, detail) {
   const line = `[${new Date().toISOString()}] ${tag} ${detail || ''}`;
   try {
     fs.appendFileSync(path.join(dirs.logs(), 'auth.log'), line + '\n');
   } catch { /* ignore */ }
-  send('launch:log', { level: /FAIL|ERR/i.test(tag) ? 'erro' : 'info', text: `[auth] ${tag} ${detail || ''}`, time: Date.now() });
+  uiLog({ level: /FAIL|ERR/i.test(tag) ? 'erro' : 'info', text: `[auth] ${tag} ${detail || ''}`, time: Date.now() });
 }
 
 const publicAccount = (a) => {
@@ -53,10 +62,35 @@ const send = (ch, payload) => {
   if (win && !win.isDestroyed()) win.webContents.send(ch, payload);
 };
 
+/** 读取上次的窗口位置，越界（比如外接屏拔了）就退回默认尺寸 */
+function restoreBounds() {
+  const b = store.config().windowBounds;
+  if (!b || !Number.isFinite(b.width) || !Number.isFinite(b.height)) return null;
+  if (b.width < 960 || b.height < 640) return null;
+  try {
+    const { screen } = require('electron');
+    const area = screen.getDisplayMatching({ x: b.x || 0, y: b.y || 0, width: b.width, height: b.height }).workArea;
+    const inView = b.x >= area.x - 40 && b.y >= area.y - 40
+      && b.x + b.width <= area.x + area.width + 40
+      && b.y + b.height <= area.y + area.height + 40;
+    if (!inView) return { width: b.width, height: b.height };
+  } catch { /* 拿不到屏幕信息就按原样用 */ }
+  return { x: b.x, y: b.y, width: b.width, height: b.height };
+}
+
+function saveBounds() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMaximized() || win.isFullScreen()) return;
+  const b = win.getBounds();
+  store.saveConfig({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height } });
+}
+
 function createWindow() {
+  const saved = restoreBounds();
   win = new BrowserWindow({
-    width: 1380,
-    height: 846,
+    width: saved ? saved.width : 1380,
+    height: saved ? saved.height : 846,
+    ...(saved ? { x: saved.x, y: saved.y } : {}),
     minWidth: 960,
     minHeight: 640,
     frame: false,
@@ -72,6 +106,15 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+
+  let boundsTimer = null;
+  const queueSaveBounds = () => {
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(saveBounds, 700);
+  };
+  win.on('resize', queueSaveBounds);
+  win.on('move', queueSaveBounds);
+  win.on('close', () => { clearTimeout(boundsTimer); saveBounds(); });
   win.on('maximize', () => send('win:state', { maximized: true }));
   win.on('unmaximize', () => send('win:state', { maximized: false }));
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -109,6 +152,7 @@ ipcMain.handle('app:info', async () => {
     root: path.resolve(dirs.game(), '..'),
     gameDir: dirs.game(),
     dataDir: dirs.data(),
+    logsDir: dirs.logs(),
     platform: `${process.platform}-${process.arch}`,
     totalMem: Math.round(require('node:os').totalmem() / 1048576),
     packaged: app.isPackaged,
@@ -233,7 +277,7 @@ ipcMain.handle('modpack:install', async (_e, { file, targetInstance }) => {
     targetInstance: targetInstance || '',
     onProgress: (p) => send('install:progress', { id: 'modpack', ...p }),
   });
-  send('launch:log', {
+  uiLog({
     level: 'info',
     text: r.raw
       ? `导入完整包「${r.name}」：${r.files} 个文件 → ${r.id}`
@@ -309,12 +353,40 @@ ipcMain.handle('shader:install', async (_e, { id, slugs }) => {
   const res = await modrinth.install(id, list, game, loader, {
     onProgress: (p) => send('shader:progress', { id, ...p }),
   });
-  send('launch:log', {
+  uiLog({
     level: 'info',
     text: `光影支持：已安装 ${res.installed.map((x) => x.title).join('、') || '（无需下载）'}`,
     time: Date.now(),
   });
   return { ...res, game, loader };
+});
+
+/* ------------------------------ 更新检查 ------------------------------ */
+function versionGt(a, b) {
+  const pa = String(a).split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+ipcMain.handle('app:checkUpdate', async () => {
+  const current = app.getVersion();
+  const repo = 'https://github.com/Lunaraly/luna-raly-launcher';
+  try {
+    const buf = await net.request(`${repo.replace('https://github.com', 'https://api.github.com/repos')}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    const rel = JSON.parse(buf.toString('utf8'));
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    return { current, latest, url: rel.html_url || repo, newer: !!latest && versionGt(latest, current) };
+  } catch (e) {
+    if (/HTTP 404/.test(e.message)) return { current, latest: '', url: repo, newer: false, noRelease: true };
+    throw new Error('检查更新失败：' + e.message);
+  }
 });
 
 /* ------------------------------ 账号 ------------------------------ */
@@ -512,7 +584,7 @@ function emitLine(level, text) {
   if (!clean) return;
   // 栈帧与 Caused by 降为次要色，避免整屏红色
   const lv = /^\s*(at [\w.$]+\(|Caused by:|\.\.\. \d+ more)/.test(clean) ? 'dim' : level;
-  send('launch:log', { level: lv, text: clean, time: Date.now() });
+  uiLog({ level: lv, text: clean, time: Date.now() });
   if (logStream) logStream.write(clean + '\n');
 }
 
@@ -560,7 +632,7 @@ ipcMain.handle('launch:start', async (_e, id) => {
   if (account.type === 'yggdrasil') {
     injectorPath = await injector.ensure();
     prefetched = account.prefetched || (await yggdrasil.metadata(account.apiRoot)).prefetched;
-    send('launch:log', { level: 'info', text: `第三方验证：${account.serverName || account.apiRoot} · injector ${injector.version() || ''}`, time: Date.now() });
+    uiLog({ level: 'info', text: `第三方验证：${account.serverName || account.apiRoot} · injector ${injector.version() || ''}`, time: Date.now() });
   }
 
   const p = launcher.plan(id, account, { injector: injectorPath, prefetched });
@@ -569,8 +641,8 @@ ipcMain.handle('launch:start', async (_e, id) => {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   logStream = fs.createWriteStream(path.join(dirs.logs(), `launch-${stamp}.log`), { flags: 'a' });
 
-  send('launch:log', { level: 'info', text: `--- 启动 ${id} · Java ${p.java.version} · ${cfg.memory}MB ---`, time: Date.now() });
-  send('launch:log', { level: 'dim', text: `${p.javaPath} ${p.args.join(' ')}`, time: Date.now() });
+  uiLog({ level: 'info', text: `--- 启动 ${id} · Java ${p.java.version} · ${cfg.memory}MB ---`, time: Date.now() });
+  uiLog({ level: 'dim', text: `${p.javaPath} ${p.args.join(' ')}`, time: Date.now() });
 
   child = spawn(p.javaPath, p.args, { cwd: p.gameDir, windowsHide: true, env: process.env });
   runningId = id;
@@ -583,7 +655,7 @@ ipcMain.handle('launch:start', async (_e, id) => {
 
   child.on('error', (err) => {
     stopRequested = false;
-    send('launch:log', { level: 'erro', text: '进程启动失败: ' + err.message, time: Date.now() });
+    uiLog({ level: 'erro', text: '进程启动失败: ' + err.message, time: Date.now() });
     send('launch:state', { state: 'failed', id, error: err.message });
     child = null; runningId = null;
     if (logStream) { logStream.end(); logStream = null; }
@@ -596,7 +668,7 @@ ipcMain.handle('launch:start', async (_e, id) => {
     // 主动结束进程时 Windows 给出的退出码是 null，不能等同于崩溃
     const code = intentional ? 0 : rawCode;
     store.saveInstanceConfig(id, { lastExit: { code, at: Date.now(), duration: dur, intentional } });
-    send('launch:log', {
+    uiLog({
       level: code === 0 ? 'info' : 'erro',
       text: `游戏进程${intentional ? '已被手动结束' : '退出'}，代码 ${code === null ? 'null' : code}，运行 ${dur}s`,
       time: Date.now(),
@@ -610,7 +682,9 @@ ipcMain.handle('launch:start', async (_e, id) => {
     });
     child = null; runningId = null;
     if (logStream) { logStream.end(); logStream = null; }
-    if (cfg.closeBehavior === 'close') app.quit();
+    // 异常退出且勾了「崩溃时保留窗口」时，不要跟着关启动器
+    const keepOnCrash = code !== 0 && cfg.crashKeep !== false;
+    if (cfg.closeBehavior === 'close' && !keepOnCrash) app.quit();
   });
 
   send('launch:state', { state: 'running', id, pid: child.pid });

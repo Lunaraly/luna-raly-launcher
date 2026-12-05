@@ -1,39 +1,28 @@
 'use strict';
-const https = require('node:https');
+const net = require('./net');
 
 const AUTH = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 const SCOPE = 'XboxLive.signin offline_access';
 const DEFAULT_CLIENT_ID = 'f1c186a5-d8a0-42bf-a373-d98fdefe43ba';
 
-function request(url, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const payload = body ? Buffer.from(body) : null;
-    const req = https.request({
-      hostname: u.hostname,
-      path: u.pathname + u.search,
-      method,
-      headers: {
-        'User-Agent': 'LRL/0.1.0',
-        ...(payload ? { 'Content-Length': payload.length } : {}),
-        ...headers,
-      },
-      timeout: 20000,
-    }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        let json = null;
-        try { json = JSON.parse(text); } catch { /* 非 JSON */ }
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on('timeout', () => req.destroy(new Error('请求超时')));
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
+/** 统一走 net 的请求入口，这样代理设置对认证链路同样生效 */
+async function request(url, { method = 'GET', headers = {}, body, timeout = 15000 } = {}) {
+  const res = await net.requestStream(url, {
+    method,
+    headers: { Accept: 'application/json', ...headers },
+    body,
+    timeout,
   });
+  const chunks = [];
+  await new Promise((resolve, reject) => {
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', resolve);
+    res.on('error', reject);
+  });
+  const text = Buffer.concat(chunks).toString('utf8');
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 非 JSON */ }
+  return { status: res.statusCode, json, text };
 }
 
 function form(obj) {

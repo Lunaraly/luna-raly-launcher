@@ -44,6 +44,14 @@ A portable, open-source launcher for **Minecraft: Java Edition** on Windows, bui
   etc.) via `authlib-injector` injected as a JVM agent. Login passwords are never stored — only the
   returned access/client tokens, encrypted at rest.
 
+## Networking
+
+All outbound traffic goes through one gateway (`core/net.js`), so the **proxy setting in Settings
+applies to everything** — version manifests, library and asset downloads, Modrinth, and the Microsoft
+/ Xbox authentication chain. Both `http(s)://` proxies (via `CONNECT`) and `socks5://` are supported,
+with optional credentials. No third-party dependency: the tunnel is implemented on top of `node:net`
+and `node:tls`.
+
 ## Portable by design
 
 Everything lives next to the executable:
